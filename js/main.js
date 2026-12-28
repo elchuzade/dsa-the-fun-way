@@ -8,6 +8,7 @@
 import { rooms, upcoming } from './rooms/index.js';
 import { createProjector } from './engine/projector.js';
 import { LANGS, langById, render, signature, contextLines, needsFallback } from './engine/codegen.js';
+import { explainLine, explainContext, wordsFor } from './engine/explain.js';
 import { load, save } from './engine/store.js';
 import { sfx, setSound, buzz } from './engine/sound.js';
 import { h } from './engine/dom.js';
@@ -149,7 +150,10 @@ async function enter(room, mode) {
   // Size the projector for the finished code, but never squeeze the room.
   playEl.style.setProperty('--lines', mode.lines + (L.close ? mode.braces : 0) + (needsFallback(meta, L) ? 1 : 0));
   playEl.style.setProperty('--room-min', mode.room + 'px');
+  const words = wordsFor(room, mode);
   projector.reset({
+    vars: Object.keys(words),
+    explain: at => (typeof at === 'number' ? explainContext(at, meta.inputs, words) : explainLine(at, L, room.explain(cur.state), words)),
     title: signature(meta, L),
     comment: L.comment,
     ctx: [

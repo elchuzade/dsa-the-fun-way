@@ -1,17 +1,25 @@
 // The projector: shows the code the room hands it, and marks what just changed.
+// Tapped, it opens full screen; there every line can be tapped for an explanation.
 
 import { h } from './dom.js';
 
 const esc = t => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-function highlight(t, mark) {
+const KEYWORDS = new Set('while if elif else for in of return let const var val mut new as until int break and'.split(' '));
+const BUILTINS = new Set(['len', 'enumerate', 'range']);
+
+// vars: the names that can be tapped for an explanation.
+function highlight(t, mark, vars) {
   const at = t.indexOf(mark);
   const codePart = at >= 0 ? t.slice(0, at) : t;
   const comment = at >= 0 ? t.slice(at) : '';
-  const out = esc(codePart)
-    .replace(/\b(while|if|elif|else|for|in|of|return|let|const|var|val|mut|new|as|until|int|break|and)\b/g, '<i class="kw">$1</i>')
-    .replace(/\b(len|enumerate|range)\b/g, '<i class="fn">$1</i>')
-    .replace(/\b(\d+)\b/g, '<i class="num">$1</i>');
+  const out = codePart.replace(/[A-Za-z_]\w*|\d+|[&<>]/g, w => {
+    if (/[&<>]/.test(w)) return esc(w);
+    if (KEYWORDS.has(w)) return `<i class="kw">${w}</i>`;
+    if (BUILTINS.has(w)) return `<i class="fn">${w}</i>`;
+    if (/^\d/.test(w)) return `<i class="num">${w}</i>`;
+    return vars.has(w) ? `<i class="v" data-v="${w}">${w}</i>` : w;
+  });
   return out + (comment ? `<i class="com">${esc(comment)}</i>` : '');
 }
 
@@ -25,19 +33,98 @@ export function createProjector(root) {
   let chipTimer = 0;
   let mark = '#';           // the language's comment marker
 
-  root.addEventListener('click', () => root.classList.toggle('big'));
+  const panel = root.querySelector('.p-why');
+  const closeBtn = root.querySelector('.p-close');
+  let vars = new Set();
+  let explain = () => null;   // (line or context index) -> { text, parts }
+  let byKey = new Map();      // line key -> the line on screen
+  let picked = null;          // { k, v }: the tapped line and, if one was hit, the variable
+
+  const isBig = () => root.classList.contains('big');
+  const rows = () => [...ctx.children, ...code.children];
+
+  function open() {
+    root.classList.add('big');
+    pick(null);
+    closeBtn.focus({ preventScroll: true });
+  }
+  function close() {
+    pick(null);
+    root.classList.remove('big');
+    code.scrollLeft = 0;
+  }
+
+  // Highlight the tapped line (with the block it opens) and say what it does.
+  function pick(next) {
+    picked = next;
+    const base = k => (k ?? '').split('~')[0];
+    const all = rows(), hits = next ? all.filter(d => base(d.dataset.k) === next.k) : [];
+    if (next && !hits.length) return pick(null);       // that line is gone
+    all.forEach(d => {
+      d.classList.toggle('sel', hits.includes(d));
+      d.classList.remove('inside');
+      d.querySelectorAll('.v').forEach(v => v.classList.toggle('same', !!next?.v && v.dataset.v === next.v));
+    });
+    root.classList.toggle('asking', !!next);
+    panel.replaceChildren();
+    if (!next) {
+      panel.append(h('p', 'tip', code.querySelector('[data-k]') ? 'Tap any line to see what it does.' : 'Move something in the room first. Then tap a line here to see what it does.'));
+      return;
+    }
+    const last = hits[hits.length - 1], depth = d => d.textContent.search(/\S/);
+    if (code.contains(last)) {
+      for (let d = last.nextElementSibling; d && depth(d) > depth(last); d = d.nextElementSibling) d.classList.add('inside');
+    }
+    const why = explain(next.k.startsWith('ctx.') ? +next.k.slice(4) : byKey.get(next.k));
+    panel.append(h('p', 'what', why.text));
+    // The tapped variable comes first.
+    const mine = p => !!next.v && p.name === next.v;
+    const parts = [...why.parts.filter(mine), ...why.parts.filter(p => !mine(p))];
+    if (parts.length) {
+      const dl = h('dl');
+      for (const p of parts) {
+        const row = h('div', mine(p) ? 'on' : '');
+        row.append(h('dt', '', p.code), h('dd', '', p.text));
+        dl.append(row);
+      }
+      panel.append(dl);
+    }
+    panel.scrollTop = 0;
+    hits[0].scrollIntoView({ block: 'nearest' });
+  }
+
+  root.addEventListener('click', e => {
+    if (!isBig()) { open(); return; }
+    if (e.target.closest('.p-close')) { close(); return; }
+    const row = e.target.closest('.ln[data-k]');
+    if (row) pick({ k: row.dataset.k.split('~')[0], v: e.target.closest('.v')?.dataset.v });
+  });
+  root.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && isBig()) close();
+    else if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('.ln, #projector')) { e.preventDefault(); e.target.click(); }
+  });
 
   return {
-    // { title, ctx: [lines], comment }
+    // { title, ctx: [lines], comment, vars: [names], explain }
     reset(meta) {
       prev = new Map();
       shown = new Map();
       mark = meta.comment;
       title.textContent = meta.title;
-      ctx.textContent = meta.ctx.join('\n');
+      vars = new Set(meta.vars);
+      explain = meta.explain;
+      byKey = new Map();
+      picked = null;
+      ctx.replaceChildren(...meta.ctx.map((t, i) => {
+        const d = h('div', 'ln');
+        d.dataset.k = `ctx.${i}`;
+        d.tabIndex = 0;
+        d.innerHTML = i ? `<i class="com">${esc(t)}</i>` : highlight(t, mark, vars);
+        return d;
+      }));
       code.innerHTML = '';
       chip.classList.remove('show');
-      root.classList.remove('big');
+      root.classList.remove('big', 'asking');
     },
 
     // silent: draw without marking anything as new (used when a room is reopened).
@@ -50,7 +137,9 @@ export function createProjector(root) {
       for (const l of lines) {
         const d = h('div', 'ln');
         d.dataset.k = l.k;
-        d.innerHTML = highlight(l.t, mark) || ' ';
+        d.tabIndex = 0;
+        d.style.setProperty('--ind', l.t.search(/\S|$/) + 4);
+        d.innerHTML = highlight(l.t, mark, vars) || ' ';
         if (l.dim) d.classList.add('dim');
         const changed = l.t !== '' && prev.get(l.k) !== l.t;
         if (!silent && changed) {
@@ -64,9 +153,11 @@ export function createProjector(root) {
         code.append(d);
       }
       prev = new Map(lines.map(l => [l.k, l.t]));
+      byKey = new Map(lines.map(l => [l.k, l]));
+      if (isBig()) pick(picked);
       // Wordier languages have longer lines: shrink the type a little so they fit.
       // Loops leave room for a live comment.
-      const longest = Math.max(0, ...lines.map(l => l.t.length + (l.loop ? mark.length + (/^while/.test(l.t) ? 23 : 8) : 0)));
+      const longest = Math.max(0, ...lines.map(l => l.t.length + (l.loop ? mark.length + (l.node?.op === 'while' && !l.t.startsWith(' ') ? 23 : 8) : 0)));
       const fit = (code.clientWidth - 22) / (longest * 0.605);
       code.style.setProperty('--fit', Math.max(8.9, Math.min(13, fit)) + 'px');
       if (focus) focus.scrollIntoView({ block: 'nearest' });

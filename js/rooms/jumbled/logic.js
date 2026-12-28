@@ -2,14 +2,14 @@
 // Pure logic: no DOM here, so it can be replayed, undone and tested.
 
 import { markRun } from '../../engine/codegen.js';
-import { applyPair, bruteCode, bruteHint, bruteSummary } from '../shared/brute.js';
+import { applyPair, bruteCode, bruteExplain, bruteHint, bruteSummary } from '../shared/brute.js';
 
 export const NUMS = [12, 1, 20, 9, 16, 5, 3];
 export const TARGET = 14;
 export const SLOTS = 20;          // cubbyholes on the wall, one per possible number
 const N = NUMS.length;
 
-export const meta = { fn: ['two', 'sum'], inputs: { nums: NUMS, target: TARGET } };
+export const meta = { fn: ['two', 'sum'], inputs: { numbers: NUMS, target: TARGET } };
 
 // The ways to solve this room. `lines` is the length of the finished code.
 export const modes = [
@@ -158,3 +158,16 @@ export function summary(s) {
     ],
   };
 }
+
+export function explain(s) {
+  if (s.mode === 'brute') return bruteExplain();
+  return {
+    seen: 'Creates an empty hash map: the wall of cubbyholes. It remembers every number that came by and where it stood, and can find one straight away without searching.',
+    for: 'A loop. It walks the penguin down the row once, one block at a time, and runs the indented lines for each block.',
+    p: 'Works out the partner this block needs: the number that would bring it up to exactly the target.',
+    if: 'Asks the wall: has the partner already come by? This takes one look, however long the row is.',
+    ret: 'The pair is found. This hands back where the partner stood and where the penguin is now, and ends the function.',
+    st: 'Puts this number on the wall together with its position, so a later block can find it.',
+  };
+}
+export const words = () => ({ i: 'The position of the block the penguin stands on. i is short for "index", another word for position. Positions start at 0.' });

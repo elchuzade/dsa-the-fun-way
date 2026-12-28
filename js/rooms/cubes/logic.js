@@ -9,7 +9,7 @@ import { markRun } from '../../engine/codegen.js';
 export const NUMS = [11, 5, 14, 17, 2, 8];
 const N = NUMS.length;
 
-export const meta = { fn: ['bubble', 'sort'], shape: 'sort', inputs: { nums: NUMS } };
+export const meta = { fn: ['bubble', 'sort'], shape: 'sort', inputs: { numbers: NUMS } };
 const quickFn = ['quick', 'sort'];
 
 export const modes = [
@@ -17,7 +17,7 @@ export const modes = [
     time: 'O(n²)', space: 'O(1)', lines: 4, braces: 3, room: 250 },
   { id: 'quick', title: 'Quicksort', blurb: 'Pick a pivot and split the row into smaller and bigger. Then split the halves.',
     time: 'O(n log n)', space: 'O(log n)', lines: 11, braces: 3, room: 320,
-    meta: { fn: quickFn, shape: 'range', inputs: { nums: NUMS, lo: 0, hi: N - 1 } } },
+    meta: { fn: quickFn, shape: 'range', inputs: { numbers: NUMS, start: 0, end: N - 1 } } },
 ];
 
 export function initial(mode) {
@@ -145,22 +145,22 @@ function bubbleCode(s, after) {
 
 function quickCode(s) {
   const tree = [], { seen } = s;
-  if (seen.base) tree.push({ k: 'q.base', op: 'if', branches: [{ k: 'q.small', cond: ['>=', 'lo', 'hi'], body: [{ k: 'q.done', op: 'done' }] }] });
+  if (seen.base) tree.push({ k: 'q.base', op: 'if', branches: [{ k: 'q.small', cond: ['>=', 'start', 'end'], body: [{ k: 'q.done', op: 'done' }] }] });
   if (seen.pivot) {
-    tree.push({ k: 'q.pivot', op: 'decl', name: 'pivot', e: ['at', 'hi'] },
-      { k: 'q.i', op: 'decl', name: 'i', mut: true, e: 'lo' });
+    tree.push({ k: 'q.pivot', op: 'decl', name: 'pivot', e: ['at', 'end'] },
+      { k: 'q.i', op: 'decl', name: 'split', mut: true, e: 'start' });
   }
   if (s.checks) {
     const body = j => [s.swapped
       ? { k: 'q.test', op: 'if', branches: [{ k: 'q.if', cond: [s.warn?.t === 'swap' ? '>' : '<', ['at', j], 'pivot'],
-          body: [{ k: 'q.swap', op: 'swap', a: 'i', b: j }, { k: 'q.inc', op: 'inc', name: 'i' }] }] }
-      : { k: 'q.stay', op: 'say', text: `nums[${j}] stays where it is` }];
-    if (s.checks === 1) tree.push(...body('lo'));
-    else tree.push({ k: 'q.for', op: 'for', v: 'j', from: 'lo', to: 'hi', body: body('j') });
+          body: [{ k: 'q.swap', op: 'swap', a: 'split', b: j }, { k: 'q.inc', op: 'inc', name: 'split' }] }] }
+      : { k: 'q.stay', op: 'say', text: `numbers[${j}] stays where it is` }];
+    if (s.checks === 1) tree.push(...body('start'));
+    else tree.push({ k: 'q.for', op: 'for', v: 'j', from: 'start', to: 'end', body: body('j') });
   }
-  if (seen.place) tree.push({ k: 'q.place', op: 'swap', a: 'i', b: 'hi' });
-  if (seen.left) tree.push({ k: 'q.left', op: 'call', fn: quickFn, args: ['lo', ['-', 'i', 1]] });
-  if (seen.right) tree.push({ k: 'q.right', op: 'call', fn: quickFn, args: [['+', 'i', 1], 'hi'] });
+  if (seen.place) tree.push({ k: 'q.place', op: 'swap', a: 'split', b: 'end' });
+  if (seen.left) tree.push({ k: 'q.left', op: 'call', fn: quickFn, args: ['start', ['-', 'split', 1]] });
+  if (seen.right) tree.push({ k: 'q.right', op: 'call', fn: quickFn, args: [['+', 'split', 1], 'end'] });
   return tree;
 }
 
@@ -200,7 +200,7 @@ export function hint(s) {
   }
   const p = at(s, s.hi);
   if (s.j === s.hi) return `All compared. Tap the ${p} block to put it between the smaller and the bigger ones.`;
-  return `Is ${at(s, s.j)} smaller than ${p}? Yes: tap the block to send it to the i-penguin. No: tap the j-penguin to walk on.`;
+  return `Is ${at(s, s.j)} smaller than ${p}? Yes: tap the block to send it to the split-penguin. No: tap the j-penguin to walk on.`;
 }
 
 export function summary(s) {
@@ -213,3 +213,37 @@ export function summary(s) {
         'Each pivot lands in its final place and splits the rest, so the parts shrink fast. With unlucky pivots it can still slow down to O(n²).'],
   };
 }
+
+export function explain(s) {
+  const wrong = s.warn?.t === 'swap';
+  return {
+    's.fori': 'The outer loop. Each round is one full walk along the row, and every walk carries the biggest remaining number to its final place.',
+    's.forj': 'A loop. It walks the j-penguin along the row and compares each block with its neighbour.',
+    's.forj2': 'The inner loop: one walk of the j-penguin. It stops earlier every time, because the last i blocks are already in place.',
+    's.if': wrong
+      ? 'Asks: is this block smaller than the one after it? That is the wrong way round for sorting small to big. Undo to change it.'
+      : 'Asks: is this block bigger than the one after it? If so, the two are in the wrong order.',
+    's.swap': 'Swaps the two neighbours, so the bigger number moves to the right.',
+    's.stay': 'A comment: a note for people that the computer skips. These two blocks stay where they are.',
+    'q.small': 'Asks: does this part have one block or none? Then there is nothing left to sort. Without this check the function would call itself forever.',
+    'q.done': 'Stops here and goes back to wherever this function was called from.',
+    'q.pivot': 'Picks the last block of this part as the pivot: the number every other block is compared with.',
+    'q.i': 'Marks where the next smaller block should go. At the beginning that is the first place of this part.',
+    'q.for': 'A loop. It walks the j-penguin over every block of this part except the pivot at the end.',
+    'q.if': s.warn?.t === 'swap'
+      ? 'Asks: is this block bigger than the pivot? Bigger blocks belong on the right, so this is the wrong way round. Undo to change it.'
+      : 'Asks: is this block smaller than the pivot? If so, it belongs on the left side.',
+    'q.swap': 'Swaps the smaller block into the place marked by split.',
+    'q.inc': 'Moves the mark one place to the right, ready for the next smaller block.',
+    'q.stay': 'A comment: a note for people that the computer skips. This block is not smaller than the pivot, so it stays.',
+    'q.place': 'Puts the pivot between the smaller and the bigger blocks. That is its final place.',
+    'q.left': 'The function calls itself to sort the part left of the pivot in the same way. This is called recursion.',
+    'q.right': 'The function calls itself again, now for the part right of the pivot.',
+  };
+}
+export const words = mode => (mode === 'brute' ? {
+  i: 'How many walks are finished, which is also how many blocks at the end are already in place. i is short for "index".',
+  j: 'The position of the j-penguin. It compares the block here with the next one, at j + 1.',
+} : {
+  j: 'The position of the j-penguin: the block being compared with the pivot. j is a common name for a position in a loop.',
+});

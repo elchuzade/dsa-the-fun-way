@@ -3,7 +3,7 @@
 // To add a room, create js/rooms/<name>/logic.js and view.js and add an entry here.
 //
 // logic.js (pure, no DOM) exports:
-//   meta            { fn: ['two', 'sum'], shape: 'pair', inputs: { nums, target } }
+//   meta            { fn: ['two', 'sum'], shape: 'pair', inputs: { numbers, target } }
 //                   shape: see SHAPES in codegen.js. A mode may carry its own meta.
 //   modes           [{ id, title, blurb, time, space, lines, braces, room }]
 //                   the approaches the player can pick, with their complexity
@@ -11,6 +11,9 @@
 //   apply(state, action) -> { state, fx } if accepted, { reject: 'why' } if not
 //   code(state, beat) -> the program so far as language-neutral nodes
 //                      (see js/engine/codegen.js, which writes it in any language)
+//   explain(state)  -> { line key: 'what this line does' }  shown when a line of the
+//                      enlarged code is tapped. Write for someone new to DSA.
+//   words(mode)     optional: { variable: 'what it holds' }, on top of those in explain.js
 //   hint(state)     -> one line of guidance
 //   state.warn      optional: truthy when the last move went the wrong way; lights up Undo
 //   counter(state)  -> { label, value }

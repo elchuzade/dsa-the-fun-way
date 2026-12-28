@@ -1,5 +1,5 @@
 // Room 3 view: blocks that trade places. The j-penguin walks the row; in quicksort
-// the i-penguin marks where the next smaller block goes and the crate holds the pivot.
+// the split-penguin marks where the next smaller block goes and the crate holds the pivot.
 
 import { openStage, V } from '../../engine3d/stage.js';
 import { makeFloe, makeDoor, makePenguin, makeCrate, RING, BLOCK } from '../../engine3d/actors.js';
@@ -22,7 +22,7 @@ export async function mount(host, api, mode) {
   const door = stage.add(makeDoor(stage, 'small → big'));
   door.position.z = -2.2;
   const row = makeRow(stage, NUMS);
-  const pi = quick ? makePenguin(stage, 'i', 'right') : null, pj = makePenguin(stage, 'j', 'left');
+  const pi = quick ? makePenguin(stage, 'split', 'right') : null, pj = makePenguin(stage, 'j', 'left');
   const birds = quick ? [pi, pj] : [pj];
   stage.add(...birds.map(p => p.object));
   const crate = quick ? makeCrate(stage, 'pivot') : null;
@@ -68,7 +68,7 @@ export async function mount(host, api, mode) {
       if (drag >= 0 && k === goal(drag) && k !== drag) { look.ring = RING.amber; look.dashed = hover !== k; }
       row.blocks[id].setLook(look);
       const tag = !on ? null : quick
-        ? (k === s.i && k === j ? 'i=j' : k === s.i ? `i=${k}` : k === j ? `j=${k}` : k === s.hi && s.pivot ? 'hi' : null)
+        ? (k === s.i && k === j ? 'split=j' : k === s.i ? `split=${k}` : k === j ? `j=${k}` : k === s.hi && s.pivot ? 'end' : null)
         : (k === j ? `j=${k}` : null);
       row.label(k, tag ?? k, tag !== null);
     });
@@ -77,7 +77,7 @@ export async function mount(host, api, mode) {
   // Light the lines being acted out, with the live values of i and j beside the loops.
   function beat(lit, after = false) {
     const j = quick ? Math.min(s.j, s.hi) : s.j;
-    api.beat({ lit, after, notes: { 's.fori': `i = ${s.i}`, 's.forj': `j = ${j}`, 's.forj2': `j = ${j}`, 'q.for': `j = ${j}`, 'q.i': `i = ${s.i}` } });
+    api.beat({ lit, after, notes: { 's.fori': `i = ${s.i}`, 's.forj': `j = ${j}`, 's.forj2': `j = ${j}`, 'q.for': `j = ${j}`, 'q.i': `split = ${s.i}` } });
   }
 
   // Run fn once the penguins have landed.
@@ -99,7 +99,7 @@ export async function mount(host, api, mode) {
         if (s.solved || busy()) return;
         if (s.warn) api.act({ t: 'swap' });
         else if (quick && !s.pivot) api.say('Pick a pivot first. Tap the crate.');
-        else if (quick) api.say(checked() ? `Every block is compared. Now ${at(s, s.hi)} goes to the i-penguin.` : `The j-penguin is standing on ${at(s, s.j)}. Decide about that block.`);
+        else if (quick) api.say(checked() ? `Every block is compared. Now ${at(s, s.hi)} goes to the split-penguin.` : `The j-penguin is standing on ${at(s, s.j)}. Decide about that block.`);
         else api.say(`Only neighbours are compared. The j-penguin is at ${at(s, s.j)} and ${at(s, s.j + 1)}.`);
       },
       onStart: () => { drag = place(); drop(drag); paint(); },
@@ -125,12 +125,12 @@ export async function mount(host, api, mode) {
   });
   if (quick) {
     stage.grab({ centre: pi.middle, radius: 34, onTap: () => {
-      if (!s.solved && !busy()) api.say('The i-penguin marks where the next smaller block goes. It steps on by itself after a swap.');
+      if (!s.solved && !busy()) api.say('The split-penguin marks where the next smaller block goes. It steps on by itself after a swap.');
     } });
     stage.grab({ centre: crate.middle, radius: 48, onTap: () => {
       if (s.solved || busy()) return;
       if (!s.pivot) api.act({ t: 'pivot' });
-      else api.say(`The pivot is ${at(s, s.hi)}. Smaller blocks go to the i-penguin, bigger ones stay.`);
+      else api.say(`The pivot is ${at(s, s.hi)}. Smaller blocks go to the split-penguin, bigger ones stay.`);
     } });
   }
 

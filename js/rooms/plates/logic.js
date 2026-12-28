@@ -3,11 +3,12 @@
 // Pure logic, no DOM.
 
 import { markRun } from '../../engine/codegen.js';
+import { loopTexts } from '../shared/brute.js';
 
 export const NUMS = [20, 12, 9, 3, 5, 7, 16];
 const N = NUMS.length;
 
-export const meta = { fn: ['next', 'bigger'], shape: 'each', inputs: { nums: NUMS } };
+export const meta = { fn: ['next', 'bigger'], shape: 'each', inputs: { numbers: NUMS } };
 
 export const modes = [
   { id: 'brute', title: 'Brute force', blurb: 'From every block, walk right until a bigger one turns up.',
@@ -153,3 +154,27 @@ export function summary(s) {
         'Each block goes onto the stack once and comes off at most once, so the work grows with the row. Blocks still waiting at the end have no bigger number: 0.'],
   };
 }
+
+export function explain(s) {
+  const out = {
+    ...loopTexts,
+    'n.res': 'Creates the list of answers, one for each block, all starting at 0. A 0 that is never replaced means: no bigger number was found.',
+    'n.ret': 'Every block is done. This hands back the finished list of answers.',
+    'n.stack': 'Creates an empty stack: the plate. A stack is a pile where you can only add or remove at the top.',
+    'n.for': 'A loop. It walks the penguin down the row once, one block at a time, and runs the indented lines for each block.',
+    'n.while': (s.twice ? 'A loop. As long as' : 'Asks two things: is') + (s.twice
+      ? ' somebody is waiting on the stack and the top one is smaller than this block, it frees the top one and looks again.'
+      : ' somebody waiting on the stack, and is the top one smaller than this block?'),
+    'n.pop': 'Takes the top block off the stack and writes down its answer: the block the penguin is on is the bigger number it was waiting for.',
+    'n.push': 'Puts this block on top of the stack, where it waits for a bigger number. The stack keeps its position, not the number itself.',
+  };
+  for (const k of ['b.0', 'b.in', 'b.in2']) {
+    out[k + '.if'] = 'Asks: is the later block bigger than the one looking for an answer?';
+    out[k + '.ret'] = 'Writes down the answer: this is the next bigger number for that block.';
+    out[k + '.brk'] = 'Leaves the inner loop early. The first bigger number is the answer, so there is no need to look further.';
+  }
+  return out;
+}
+export const words = mode => (mode === 'brute' ? {} : {
+  i: 'The position of the block the penguin stands on. i is short for "index", another word for position. Positions start at 0.',
+});

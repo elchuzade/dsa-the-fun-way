@@ -57,14 +57,16 @@
 
   <section id="play" class="screen" hidden>
     <div id="proj-wrap">
-      <div id="projector" role="button" aria-label="Projector. Tap to enlarge the code.">
+      <div id="projector">
         <div class="p-head">
           <span class="p-title"></span>
           <span class="p-fold">folded into a loop</span>
-          <span class="p-zoom">tap to enlarge</span>
+          <button class="p-zoom" aria-label="Enlarge the code to see what each line does">tap to explain</button>
+          <button class="p-close btn small" data-track="close code">Close</button>
         </div>
         <div class="p-ctx"></div>
         <div class="p-code"></div>
+        <div class="p-why" aria-live="polite"></div>
       </div>
     </div>
     <div id="room"></div>

@@ -2,13 +2,13 @@
 // Pure logic: no DOM here, so it can be replayed, undone and tested.
 
 import { markRun } from '../../engine/codegen.js';
-import { applyPair, bruteCode, bruteHint, bruteSummary } from '../shared/brute.js';
+import { applyPair, bruteCode, bruteExplain, bruteHint, bruteSummary } from '../shared/brute.js';
 
 export const NUMS = [1, 3, 5, 9, 12, 16, 20];
 export const TARGET = 14;
 const N = NUMS.length;
 
-export const meta = { fn: ['two', 'sum'], inputs: { nums: NUMS, target: TARGET } };
+export const meta = { fn: ['two', 'sum'], inputs: { numbers: NUMS, target: TARGET } };
 
 // The ways to solve this room. `lines` and `braces` give the length of the finished
 // code (sizes the projector); `room` is the height in px the room needs.
@@ -179,5 +179,24 @@ export function summary(s) {
       `Two pointers: ${s.weighs} checks.`,
       'Each penguin step rules out a whole block, so the work grows with the corridor, not with every pair.',
     ],
+  };
+}
+
+export function explain(s) {
+  if (s.mode === 'brute') return bruteExplain();
+  const step = who => (who === 'left'
+    ? 'Moves the left penguin one block to the right. The blocks are sorted, so its next number is bigger and the total goes up.'
+    : 'Moves the right penguin one block to the left. The blocks are sorted, so its next number is smaller and the total goes down.');
+  return {
+    'r.left': 'Puts the left penguin on the first block, the smallest number. Positions start at 0, so the first block is 0.',
+    'r.right': 'Puts the right penguin on the last block, the biggest number.',
+    'r.while': 'A loop. It repeats the indented lines for as long as the left penguin is still to the left of the right one. When they meet, there are no pairs left.',
+    'r.total': 'Adds up the numbers on the two blocks the penguins stand on and keeps the sum in total.',
+    'r.if.==': 'Asks: is the sum exactly the target?',
+    'r.if.>': 'Asks: is the sum too big?',
+    'r.if.<': 'Asks: is the sum too small?',
+    'r.do.==': 'The pair is found. This hands back the positions of the two penguins and ends the function.',
+    'r.do.>': step(s.rules['>']),
+    'r.do.<': step(s.rules['<']),
   };
 }
