@@ -1,4 +1,4 @@
-// The view of brute force, for any room: penguin i marks a block, penguin j walks
+// The view of brute force, for any room: i-penguin marks a block, j-penguin walks
 // the rest of the row. Tap j (or drag it) to test the next pair.
 
 import { openStage, V } from '../../engine3d/stage.js';
@@ -81,7 +81,7 @@ export async function mountPairs(host, api, { nums, target }) {
   stage.onTick(() => { if (turning && !pi.moving() && !pj.moving()) { turning = false; beat([], true); } });
   const cheer = () => { pi.cheering = pj.cheering = 2.6; };
 
-  // There is only ever one next pair, so a tap on penguin j or on the dashed
+  // There is only ever one next pair, so a tap on j-penguin or on the dashed
   // block is enough. A tap while j is still busy counts: it goes as soon as he is ready.
   let queued = false;
   const ready = () => !busy && !pj.sliding();
@@ -109,13 +109,13 @@ export async function mountPairs(host, api, { nums, target }) {
     onEnd: () => { pj.held = false; },
     back: () => settle(true),
   });
-  // Penguin i is the outer loop: it has to wait until j has finished the row.
+  // i-penguin is the outer loop: it has to wait until j has finished the row.
   const wait = () => {
     if (s.solved) return;
     const left = n - 1 - Math.max(at.i, at.j);
     api.say(left > 0 && !turning
-      ? `The orange penguin i can't move yet. The green penguin j has to finish its loop first: ${left} ${left === 1 ? 'block' : 'blocks'} to go.`
-      : 'The green penguin j has finished its loop, so the orange penguin i steps on by itself.');
+      ? `The i-penguin can't move yet. The j-penguin has to finish its loop first: ${left} ${left === 1 ? 'block' : 'blocks'} to go.`
+      : 'The j-penguin has finished its loop, so the i-penguin steps on by itself.');
   };
   stage.grab({ centre: pi.middle, radius: 38, onTap: wait, onBlocked: wait });
   row.blocks.forEach((_, k) => stage.grab({

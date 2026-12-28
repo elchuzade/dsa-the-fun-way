@@ -73,8 +73,8 @@ export const LINES = {
 
 export function bruteHint(s, target) {
   const k = s.brute.length;
-  if (!k) return `Brute force tests every pair until one adds up to ${target}. Tap penguin j to test the dashed block.`;
-  return `${k} ${k === 1 ? 'pair' : 'pairs'} tested, none adds up to ${target}. Tap penguin j to test the dashed block.`;
+  if (!k) return `Brute force tests every pair until one adds up to ${target}. Tap the j-penguin to test the dashed block.`;
+  return `${k} ${k === 1 ? 'pair' : 'pairs'} tested, none adds up to ${target}. Tap the j-penguin to test the dashed block.`;
 }
 
 export function bruteSummary(s, nums) {
