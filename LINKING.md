@@ -38,7 +38,6 @@ Notes for the portfolio:
 - Nothing changes in Cloudflare.
 - Clicks are only counted on elchuzade.com, not on the `.vercel.app` address.
 - Every room has its own address, such as `/dsa-the-fun-way/two-sum-sorted-array`.
-  The rewrite above passes those through, but not with a slash at the end (404).
-  To allow that too, use `/dsa-the-fun-way/:path(.*)` as the last `source` and
-  `https://dsa-the-fun-way.vercel.app/dsa-the-fun-way/:path` as its `destination`,
-  and try it on a preview first.
+  With a slash at the end they need one more rule, last in the list (in place
+  since 28 Dec 2026): `source` `/dsa-the-fun-way/:path(.*)`, `destination`
+  `https://dsa-the-fun-way.vercel.app/dsa-the-fun-way/:path`.
