@@ -43,7 +43,7 @@ if (on) {
   window.addEventListener('pagehide', send);
   document.addEventListener('click', e => {
     const b = e.target.closest?.('button, #projector');
-    if (b) track('dsa_click', { button: b.dataset.track || (b.closest('#projector') ? 'projector' : b.id) || b.textContent.trim().slice(0, 40), screen: location.hash.slice(1) || 'home' });
+    if (b) track('dsa_click', { button: b.dataset.track || (b.closest('#projector') ? 'projector' : b.id) || b.textContent.trim().slice(0, 40), screen: document.body.dataset.screen || 'home' });
   }, true);
 }
 

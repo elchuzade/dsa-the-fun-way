@@ -15,9 +15,14 @@ sed -i '' "s|<meta charset=\"utf-8\">|&<base href=\"$AT/\">|" "$OUT$AT/index.htm
 sed -i '' "s|\"start_url\": \"./\"|\"start_url\": \"$AT\"|; s|\"scope\": \"./\"|\"scope\": \"$AT\"|" "$OUT$AT/manifest.webmanifest"
 grep -q "<base href=\"$AT/\">" "$OUT$AT/index.html"
 grep -q "\"scope\": \"$AT\"" "$OUT$AT/manifest.webmanifest"
+# Every room has its own address; they all open the same page (js/engine/address.js).
 cat > $OUT/vercel.json <<JSON
 {
   "redirects": [{ "source": "/", "destination": "$AT", "permanent": false }],
+  "rewrites": [
+    { "source": "$AT/:room([A-Za-z-]+)", "destination": "$AT/index.html" },
+    { "source": "$AT/:room([A-Za-z-]+)/:approach([A-Za-z-]+)", "destination": "$AT/index.html" }
+  ],
   "headers": [{ "source": "$AT/sw.js", "headers": [{ "key": "Service-Worker-Allowed", "value": "$AT" }] }]
 }
 JSON

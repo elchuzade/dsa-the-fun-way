@@ -1,6 +1,8 @@
 // The list of rooms, in play order.
 //
 // To add a room, create js/rooms/<name>/logic.js and view.js and add an entry here.
+// slug is the room's address (/dsa-the-fun-way/<slug>): letters and dashes only, and
+// never change one that is live, or shared links break.
 //
 // logic.js (pure, no DOM) exports:
 //   meta            { fn: ['two', 'sum'], shape: 'pair', inputs: { numbers, target } }
@@ -39,10 +41,10 @@ import * as cubesLogic from './cubes/logic.js';
 import * as platesLogic from './plates/logic.js';
 
 export const rooms = [
-  { id: 'sorted', title: 'The sorted corridor', teaches: 'Two pointers', ...sortedLogic, view: () => import('./sorted/view.js') },
-  { id: 'jumbled', title: 'The jumbled corridor', teaches: 'Hash map', ...jumbledLogic, view: () => import('./jumbled/view.js') },
-  { id: 'cubes', title: 'The cube shelf', teaches: 'Sorting by swapping', ...cubesLogic, view: () => import('./cubes/view.js') },
-  { id: 'plates', title: 'The plate stack', teaches: 'Stacks', ...platesLogic, view: () => import('./plates/view.js') },
+  { id: 'sorted', slug: 'two-sum-sorted-array', title: 'The sorted corridor', teaches: 'Two pointers', ...sortedLogic, view: () => import('./sorted/view.js') },
+  { id: 'jumbled', slug: 'two-sum-unsorted-array', title: 'The jumbled corridor', teaches: 'Hash map', ...jumbledLogic, view: () => import('./jumbled/view.js') },
+  { id: 'cubes', slug: 'sort-an-array', title: 'The cube shelf', teaches: 'Sorting by swapping', ...cubesLogic, view: () => import('./cubes/view.js') },
+  { id: 'plates', slug: 'next-bigger-number', title: 'The plate stack', teaches: 'Stacks', ...platesLogic, view: () => import('./plates/view.js') },
 ];
 
 // Shown greyed out below the rooms: { title, teaches }

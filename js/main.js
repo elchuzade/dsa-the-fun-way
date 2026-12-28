@@ -1,9 +1,10 @@
 // App shell: room list, choosing an approach, moves, undo, saving.
 //
-// Addresses:  #            all rooms
-//             #lang        choose the language the projector writes in
-//             #sorted      choose an approach for that room
-//             #sorted/brute  play that room with that approach
+// Addresses (see engine/address.js):
+//   (nothing)                           all rooms
+//   language                            choose the language the projector writes in
+//   two-sum-sorted-array                choose an approach for that room
+//   two-sum-sorted-array/brute-force    play that room with that approach
 
 import { rooms, upcoming } from './rooms/index.js';
 import { createProjector } from './engine/projector.js';
@@ -13,6 +14,7 @@ import { load, save } from './engine/store.js';
 import { sfx, setSound, buzz } from './engine/sound.js';
 import { h } from './engine/dom.js';
 import { track } from './engine/track.js';
+import { here, setAddress, isAt } from './engine/address.js';
 
 const $ = sel => document.querySelector(sel);
 const homeEl = $('#home'), pickEl = $('#pick'), langEl = $('#lang'), playEl = $('#play'), roomEl = $('#room');
@@ -255,12 +257,12 @@ function showResult(delay) {
     const row = h('div', 'row');
     if (other) {
       const b = h('button', fresh ? 'btn primary' : 'btn', (fresh ? 'Try ' : 'See ') + other.title.toLowerCase());
-      b.addEventListener('click', () => { location.hash = `${room.id}/${other.id}`; });
+      b.addEventListener('click', () => go(pathOf(room, other)));
       row.append(b);
     }
-    const go = h('button', fresh ? 'btn' : 'btn primary', next ? 'Next room' : 'All rooms');
-    go.addEventListener('click', () => { location.hash = next ? next.id : ''; });
-    row.append(go);
+    const onward = h('button', fresh ? 'btn' : 'btn primary', next ? 'Next room' : 'All rooms');
+    onward.addEventListener('click', () => go(next ? next.slug : ''));
+    row.append(onward);
     resultEl.append(row);
 
     resultEl.hidden = false;
@@ -292,7 +294,7 @@ function showHome() {
     const status = done ? `${done} of ${room.modes.length} solved` : begun ? 'In progress' : '';
     const b = card('button', n + 1, room.title, room.teaches, status, done === room.modes.length);
     b.dataset.track = `room: ${room.title}`;
-    b.addEventListener('click', () => { location.hash = room.id; });
+    b.addEventListener('click', () => go(room.slug));
     list.append(b);
   });
   upcoming.forEach((room, n) => {
@@ -315,7 +317,7 @@ function showPick(room) {
     const status = r?.solved ? r.count : r?.history.length ? 'In progress' : '';
     const b = card('button', 'ABCD'[n], mode.title, mode.blurb, status, !!r?.solved);
     b.dataset.track = `approach: ${mode.title}`;
-    b.addEventListener('click', () => { location.hash = `${room.id}/${mode.id}`; });
+    b.addEventListener('click', () => go(pathOf(room, mode)));
     list.append(b);
   });
 }
@@ -332,28 +334,43 @@ function showLang() {
     b.addEventListener('click', () => {
       data.lang = L.id;
       persist();
-      if (location.hash === '#lang') location.hash = ''; else route();
+      if (here() === 'language') go(''); else route();      // on to the room the link was for
     });
     list.append(b);
   }
 }
 
+const modeSlug = mode => mode.title.toLowerCase().replace(/ /g, '-');
+const pathOf = (room, mode) => room.slug + (mode ? '/' + modeSlug(mode) : '');
+
+function go(path) {
+  if (!isAt(path)) setAddress(path);
+  route();
+}
+
 function route() {
-  if (!data.lang || location.hash === '#lang') { showLang(); return; }
-  const [roomId, modeId] = location.hash.slice(1).split('/');
-  const room = rooms.find(r => r.id === roomId);
-  if (!room) { if (location.hash.length > 1) location.hash = ''; else showHome(); return; }
-  const mode = room.modes.find(m => m.id === modeId);
-  if (mode) enter(room, mode); else showPick(room);
+  const [first, second] = here().split('/');
+  const wantsLang = first === 'language' || first === 'lang';
+  const room = rooms.find(r => r.slug === first || r.id === first);
+  const mode = room?.modes.find(m => modeSlug(m) === second || m.id === second);
+  // Tidy the address: old links, capitals, a slash too many, rooms that do not exist.
+  const path = wantsLang ? 'language' : room ? pathOf(room, mode) : '';
+  if (!isAt(path)) setAddress(path, { replace: true });
+  document.title = room ? `${room.title} · Code Rooms` : 'Code Rooms';
+  document.body.dataset.screen = !data.lang || wantsLang ? 'lang' : room ? room.id + (mode ? '/' + mode.id : '') : 'home';
+  if (!data.lang || wantsLang) showLang();
+  else if (mode) enter(room, mode);
+  else if (room) showPick(room);
+  else showHome();
 }
 
 // ---- wiring --------------------------------------------------------------
 
 undoBtn.addEventListener('click', undo);
-$('#back').addEventListener('click', () => { location.hash = cur ? cur.room.id : ''; });
-$('#go-home').addEventListener('click', () => { location.hash = ''; });
-$('#pick-back').addEventListener('click', () => { location.hash = ''; });
-langBtn.addEventListener('click', () => { location.hash = 'lang'; });
+$('#back').addEventListener('click', () => go(here().split('/')[0]));
+$('#go-home').addEventListener('click', () => go(''));
+$('#pick-back').addEventListener('click', () => go(''));
+langBtn.addEventListener('click', () => go('language'));
 
 // Restart asks for a second tap, so a slip of the thumb costs nothing.
 restartBtn.addEventListener('click', () => {
@@ -387,7 +404,7 @@ paintSound();
 // Browsers only allow audio after a touch, so sound wakes on the first one.
 window.addEventListener('pointerdown', () => { if (data.sound) setSound(true); }, { once: true });
 
-window.addEventListener('hashchange', route);
+window.addEventListener('popstate', route);
 document.addEventListener('contextmenu', e => e.preventDefault());
 track('dsa_opened', {
   $referrer: document.referrer || '$direct',

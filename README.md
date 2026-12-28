@@ -6,10 +6,10 @@ on the projector above it, in any of 10 languages.
 
 **Play it: https://elchuzade.com/dsa-the-fun-way**
 
-- Room 1, the sorted corridor: brute force and two pointers
-- Room 2, the jumbled corridor: brute force and a hash map
-- Room 3, the cube shelf: bubble sort and quicksort
-- Room 4, the plate stack: brute force and a stack (next bigger number)
+- [Room 1, the sorted corridor](https://elchuzade.com/dsa-the-fun-way/two-sum-sorted-array): brute force and two pointers
+- [Room 2, the jumbled corridor](https://elchuzade.com/dsa-the-fun-way/two-sum-unsorted-array): brute force and a hash map
+- [Room 3, the cube shelf](https://elchuzade.com/dsa-the-fun-way/sort-an-array): bubble sort and quicksort
+- [Room 4, the plate stack](https://elchuzade.com/dsa-the-fun-way/next-bigger-number): brute force and a stack (next bigger number)
 
 ## Run it locally
 

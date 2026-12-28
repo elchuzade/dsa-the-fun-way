@@ -1,13 +1,14 @@
 // Offline support. Everything the game needs is cached on the first visit.
 // Bump VERSION whenever a file in FILES changes.
 
-const VERSION = 'code-rooms-v19';
+const VERSION = 'code-rooms-v20';
 const FILES = [
   './',
   'index.html',
   'manifest.webmanifest',
   'css/style.css',
   'js/main.js',
+  'js/engine/address.js',
   'js/engine/codegen.js',
   'js/engine/dom.js',
   'js/engine/explain.js',
@@ -55,6 +56,13 @@ self.addEventListener('activate', e => {
   );
 });
 
+// The game and every room address (/two-sum-sorted-array) are the same page.
+const ROOT = new URL('./', self.location).pathname;
+const isPage = req => {
+  const path = new URL(req.url).pathname;
+  return req.mode === 'navigate' && (path + '/' === ROOT || (path.startsWith(ROOT) && !path.slice(ROOT.length).includes('.')));
+};
+
 // Answer from the cache at once (good on a patchy connection) and refresh the
 // cached copy in the background when the network is there.
 self.addEventListener('fetch', e => {
@@ -62,10 +70,11 @@ self.addEventListener('fetch', e => {
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
   e.respondWith(
     caches.open(VERSION).then(async cache => {
-      const cached = await cache.match(req, { ignoreSearch: true });
+      const key = isPage(req) ? 'index.html' : req;
+      const cached = await cache.match(key, { ignoreSearch: true });
       const fresh = fetch(req, { cache: 'no-cache' })
         .then(res => {
-          if (res.ok) cache.put(req, res.clone());
+          if (res.ok) cache.put(key, res.clone());
           return res;
         })
         .catch(() => null);
