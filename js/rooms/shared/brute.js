@@ -68,7 +68,7 @@ export function bruteCode(s, n, after = false) {
 // Line keys for the view, in every form the code above can take.
 export const LINES = {
   outer: ['b.fori'], inner: ['b.forj', 'b.forj2'],
-  test: ['b.0.if', 'b.in.if', 'b.in2.if'], hit: ['b.0.ret', 'b.in.ret', 'b.in2.ret'],
+  test: ['b.0.if', 'b.in.if', 'b.in2.if'], hit: ['b.0.ret', 'b.in.ret', 'b.in2.ret', 'b.in.brk', 'b.in2.brk'],
 };
 
 export function bruteHint(s, target) {

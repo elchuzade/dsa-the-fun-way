@@ -3,7 +3,8 @@
 // To add a room, create js/rooms/<name>/logic.js and view.js and add an entry here.
 //
 // logic.js (pure, no DOM) exports:
-//   meta            { fn: ['two', 'sum'], inputs: { nums, target } }
+//   meta            { fn: ['two', 'sum'], shape: 'pair', inputs: { nums, target } }
+//                   shape: see SHAPES in codegen.js. A mode may carry its own meta.
 //   modes           [{ id, title, blurb, time, space, lines, braces, room }]
 //                   the approaches the player can pick, with their complexity
 //   initial(mode)   starting state (plain JSON) for that approach
@@ -30,13 +31,15 @@
 
 import * as sortedLogic from './sorted/logic.js';
 import * as jumbledLogic from './jumbled/logic.js';
+import * as cubesLogic from './cubes/logic.js';
+import * as platesLogic from './plates/logic.js';
 
 export const rooms = [
   { id: 'sorted', title: 'The sorted corridor', teaches: 'Two pointers', ...sortedLogic, view: () => import('./sorted/view.js') },
   { id: 'jumbled', title: 'The jumbled corridor', teaches: 'Hash map', ...jumbledLogic, view: () => import('./jumbled/view.js') },
+  { id: 'cubes', title: 'The cube shelf', teaches: 'Sorting by swapping', ...cubesLogic, view: () => import('./cubes/view.js') },
+  { id: 'plates', title: 'The plate stack', teaches: 'Stacks', ...platesLogic, view: () => import('./plates/view.js') },
 ];
 
-export const upcoming = [
-  { title: 'The cube shelf', teaches: 'Sorting by swapping' },
-  { title: 'The plate stack', teaches: 'Stacks' },
-];
+// Shown greyed out below the rooms: { title, teaches }
+export const upcoming = [];

@@ -9,7 +9,7 @@ function highlight(t, mark) {
   const codePart = at >= 0 ? t.slice(0, at) : t;
   const comment = at >= 0 ? t.slice(at) : '';
   const out = esc(codePart)
-    .replace(/\b(while|if|elif|else|for|in|of|return|let|const|var|val|mut|new|as|until|int)\b/g, '<i class="kw">$1</i>')
+    .replace(/\b(while|if|elif|else|for|in|of|return|let|const|var|val|mut|new|as|until|int|break|and)\b/g, '<i class="kw">$1</i>')
     .replace(/\b(len|enumerate|range)\b/g, '<i class="fn">$1</i>')
     .replace(/\b(\d+)\b/g, '<i class="num">$1</i>');
   return out + (comment ? `<i class="com">${esc(comment)}</i>` : '');
@@ -66,7 +66,7 @@ export function createProjector(root) {
       prev = new Map(lines.map(l => [l.k, l.t]));
       // Wordier languages have longer lines: shrink the type a little so they fit.
       // Loops leave room for a live comment.
-      const longest = Math.max(0, ...lines.map(l => l.t.length + (l.loop ? mark.length + (/^\s*while/.test(l.t) ? 23 : 8) : 0)));
+      const longest = Math.max(0, ...lines.map(l => l.t.length + (l.loop ? mark.length + (/^while/.test(l.t) ? 23 : 8) : 0)));
       const fit = (code.clientWidth - 22) / (longest * 0.605);
       code.style.setProperty('--fit', Math.max(8.9, Math.min(13, fit)) + 'px');
       if (focus) focus.scrollIntoView({ block: 'nearest' });
@@ -87,7 +87,7 @@ export function createProjector(root) {
       let first = null;
       const now = new Map();
       for (const d of code.children) {
-        const k = d.dataset.k;
+        const k = (d.dataset.k ?? '').split('~')[0];
         if (lit) {
           const on = lit.includes(k);
           d.classList.toggle('lit', on);

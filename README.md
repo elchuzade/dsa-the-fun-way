@@ -8,6 +8,8 @@ on the projector above it, in any of 10 languages.
 
 - Room 1, the sorted corridor: brute force and two pointers
 - Room 2, the jumbled corridor: brute force and a hash map
+- Room 3, the cube shelf: bubble sort and quicksort
+- Room 4, the plate stack: brute force and a stack (next bigger number)
 
 ## Run it locally
 

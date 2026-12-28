@@ -17,9 +17,23 @@ export function makeRow(stage, nums) {
     el.textContent = i;
     return el;
   });
+  const spot = i => V(x(i), 0, 0);
+  // Put block order[k] in place k. Blocks that trade places slide around each other:
+  // one passes in front of the row, the other behind it.
+  const arrange = (order, animate, ms = 420) => order.forEach((id, k) => {
+    const b = blocks[id], to = spot(k), from = b.position.clone();
+    if (!animate) { stage.tweens.delete(b); b.position.copy(to); return; }
+    if (from.distanceTo(to) < .02) return;
+    const side = Math.abs(to.x - from.x) < .3 ? 0 : to.x > from.x ? .98 : -.98;
+    stage.tween(b, ms, t => {
+      const e = t * t * (3 - 2 * t);
+      b.position.lerpVectors(from, to, e);
+      b.position.z += side * Math.sin(Math.PI * e);
+    });
+  });
   return {
-    x, blocks,
-    spot: i => V(x(i), 0, 0),                        // where block i stands
+    x, blocks, arrange,
+    spot,                        // where block i stands
     on: (i, dx = 0) => V(x(i) + dx, BLOCK, 0),       // standing on top of block i
     label: (i, text, lit) => { idx[i].textContent = text; idx[i].classList.toggle('lit', lit); },
     nearest: px => Math.max(0, Math.min(n - 1, Math.round(px / GAP + (n - 1) / 2))),

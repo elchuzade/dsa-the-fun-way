@@ -6,13 +6,22 @@ import { makeFloe, makeDoor, makePenguin, RING } from '../../engine3d/actors.js'
 import { makeRow } from '../../engine3d/row.js';
 import { nextPair, LINES } from './brute.js';
 
-export async function mountPairs(host, api, { nums, target }) {
+// game: { nums, target }  for two sum, or for another question about pairs:
+//   sign             what the door says
+//   next(s)          the pair to test next, or null
+//   words(i, j, hit) -> [while testing, the verdict]
+//   answer(s, k)     what block k has found so far, or null
+export async function mountPairs(host, api, game) {
+  const { nums, target } = game, n = nums.length;
+  const nextOf = game.next ?? (st => nextPair(st, n));
+  const words = game.words ?? ((i, j) => [`${nums[i]} + ${nums[j]} = …`, `${nums[i]} + ${nums[j]} = ${nums[i] + nums[j]}`]);
+  const answer = game.answer ?? (() => null);
   const stage = await openStage(host);
   let s = null, busy = false, timers = [], hover = -1, testing = null, turning = false;
-  const n = nums.length, at = { i: -1, j: -1 };
+  const at = { i: -1, j: -1 };
 
   makeFloe(stage, 5.6);
-  const door = stage.add(makeDoor(stage, target));
+  const door = stage.add(makeDoor(stage, game.sign ?? target));
   door.position.z = -2.2;
   const row = makeRow(stage, nums);
   const pi = makePenguin(stage, 'i', 'right'), pj = makePenguin(stage, 'j', 'left');
@@ -23,8 +32,8 @@ export async function mountPairs(host, api, { nums, target }) {
   const bubble = stage.label('bubble3', () => (testing ? mid : null));
 
   function where() {
-    const next = s.solved ? null : nextPair(s, n);
-    const last = s.brute[s.brute.length - 1];
+    const next = s.solved ? null : nextOf(s);
+    const all = s.brute ?? s.tests, last = all[all.length - 1];
     if (!next) return last ? { i: last[0], j: last[1] } : { i: 0, j: 0 };
     return { i: next[0], j: last && last[0] === next[0] ? last[1] : next[0] };
   }
@@ -42,20 +51,21 @@ export async function mountPairs(host, api, { nums, target }) {
   }
 
   function paint() {
-    const next = s.solved ? null : nextPair(s, n);
+    const next = s.solved ? null : nextOf(s);
     row.blocks.forEach((b, k) => {
-      const glow = !busy && !!s.found && s.found.includes(k);
+      const mine = busy && testing.includes(k) ? null : answer(s, k);
+      const glow = !!mine || (!busy && !!s.found && s.found.includes(k));
       const look = { glow, dim: 1 };
       if (testing) { if (testing.includes(k)) look.ring = RING.amber; }
       else if (next) {
         if (k === next[0]) look.ring = RING.amber;
         if (k === next[1]) { look.ring = RING.amber; look.dashed = hover !== k; }
         if (k > next[0] && k < next[1]) look.dim = .62;
-        if (k < next[0]) look.dim = .34;
+        if (k < next[0] && !glow) look.dim = .34;
       }
       b.setLook(look);
       const on = k === at.i ? `i=${k}` : k === at.j ? `j=${k}` : !testing && next && k === next[1] ? 'next' : null;
-      row.label(k, on ?? k, on !== null);
+      row.label(k, on ?? (mine !== null ? `→${mine}` : k), on !== null || mine !== null);
     });
   }
 
@@ -89,7 +99,7 @@ export async function mountPairs(host, api, { nums, target }) {
     if (s.solved) return;
     if (!ready()) { queued = true; return; }
     queued = false;
-    const next = nextPair(s, n);
+    const next = nextOf(s);
     if (next) api.act({ t: 'pair', a: next[0], b: next[1] });
   };
   stage.onTick(() => { if (queued && ready()) go(); });
@@ -114,13 +124,13 @@ export async function mountPairs(host, api, { nums, target }) {
     if (s.solved) return;
     const left = n - 1 - Math.max(at.i, at.j);
     api.say(left > 0 && !turning
-      ? `The i-penguin can't move yet. The j-penguin has to finish its loop first: ${left} ${left === 1 ? 'block' : 'blocks'} to go.`
+      ? `The i-penguin can't move yet. The j-penguin has to finish its loop first: ${game.sign ? 'up to ' : ''}${left} ${left === 1 ? 'block' : 'blocks'} to go.`
       : 'The j-penguin has finished its loop, so the i-penguin steps on by itself.');
   };
   stage.grab({ centre: pi.middle, radius: 38, onTap: wait, onBlocked: wait });
   row.blocks.forEach((_, k) => stage.grab({
     centre: () => row.spot(k).add(V(0, .45, .4)), radius: 24,
-    onTap: () => { const next = nextPair(s, n); if (!s.solved && next && next[1] === k) go(); },
+    onTap: () => { const next = nextOf(s); if (!s.solved && next && next[1] === k) go(); },
   }));
 
   return {
@@ -135,16 +145,16 @@ export async function mountPairs(host, api, { nums, target }) {
         door.setOpen(s.solved, !first);
         return;
       }
-      const { i, j, sum, hit } = fx.pair;
+      const { i, j, hit } = fx.pair, [asking, verdict] = words(i, j, hit);
       busy = true; testing = [i, j];
       put(i, j, true);
       paint();
       beat(LINES.inner);
       mid = V(Math.max(-2.2, Math.min(2.2, (row.x(i) + row.x(j)) / 2)), 2.75, 0);
       bubble.className = 'l3 bubble3';
-      bubble.textContent = `${nums[i]} + ${nums[j]} = …`;
+      bubble.textContent = asking;
       timers.push(setTimeout(() => {
-        bubble.textContent = `${nums[i]} + ${nums[j]} = ${sum}`;
+        bubble.textContent = verdict;
         bubble.classList.add(hit ? 'yes' : 'no');
         beat(hit ? [...LINES.test, ...LINES.hit] : LINES.test);
       }, 550));
@@ -152,7 +162,7 @@ export async function mountPairs(host, api, { nums, target }) {
         clear(); settle(true);
         door.setOpen(s.solved);
         if (s.solved) cheer();
-      }, hit ? 900 : 1300));
+      }, s.solved ? 900 : 1300));
     },
     destroy() { clear(); stage.close(host); },
   };

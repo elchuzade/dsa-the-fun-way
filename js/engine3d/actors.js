@@ -277,7 +277,8 @@ export function makeCrate(stage, name) {
 
 // ---- door ---------------------------------------------------------------------------
 
-export function makeDoor(stage, target) {
+// goal: a number gives 'target 14', words are written as they are.
+export function makeDoor(stage, goal) {
   const o = new T.Group();
   const arch = (w, h) => {
     const s = new T.Shape();
@@ -300,8 +301,10 @@ export function makeDoor(stage, target) {
       g.fillStyle = '#14204c'; g.beginPath(); g.roundRect(8, 8, w - 16, h - 16, 104); g.fill();
       g.strokeStyle = '#ffc857'; g.lineWidth = 11; g.stroke();
       g.fillStyle = '#ffc857'; g.textBaseline = 'alphabetic'; g.textAlign = 'left';
-      g.font = `500 74px ${MONO}`; g.fillText('target', 74, 152);
-      g.font = `800 146px ${MONO}`; g.fillText(target, 382, 170);
+      if (typeof goal === 'number') {
+        g.font = `500 74px ${MONO}`; g.fillText('target', 74, 152);
+        g.font = `800 146px ${MONO}`; g.fillText(goal, 382, 170);
+      } else { g.font = `700 78px ${MONO}`; g.textAlign = 'center'; g.fillText(goal, w / 2, 146); }
     }),
   }));
   sign.position.set(0, 2.3, .335);          // on the arch, above the penguins' heads
@@ -331,6 +334,25 @@ export function makeDoor(stage, target) {
     o.position.x = Math.sin(t * 22) * .12 * (1 - t);
     leafMat.color.set(t < 1 ? '#ff8a9b' : '#6fa8de');
   });
+  return o;
+}
+
+// ---- plate: what the stack is piled on -------------------------------------------------
+
+export function makePlate(name) {
+  const o = new T.Group();
+  o.add(mesh(new T.CylinderGeometry(.98, .8, .16, 40), ice('#dcefff', { roughness: .25 }), 0, .08, 0));
+  const sign = new T.Mesh(new T.PlaneGeometry(1.1, .36), new T.MeshBasicMaterial({
+    transparent: true, toneMapped: false,
+    map: canvasTexture(392, 128, (g, w, h) => {
+      g.fillStyle = '#101a40'; g.beginPath(); g.roundRect(4, 4, w - 8, h - 8, 28); g.fill();
+      g.strokeStyle = '#7fa6d6'; g.lineWidth = 6; g.stroke();
+      g.fillStyle = '#eaf2ff'; g.font = `700 70px ${MONO}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(name, w / 2, h / 2 + 4);
+    }),
+  }));
+  sign.position.set(0, .2, 1.06);
+  sign.rotation.x = -.35;
+  o.add(sign);
   return o;
 }
 

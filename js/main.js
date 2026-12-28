@@ -7,7 +7,7 @@
 
 import { rooms, upcoming } from './rooms/index.js';
 import { createProjector } from './engine/projector.js';
-import { LANGS, langById, render, signature, contextLines } from './engine/codegen.js';
+import { LANGS, langById, render, signature, contextLines, needsFallback } from './engine/codegen.js';
 import { load, save } from './engine/store.js';
 import { sfx, setSound, buzz } from './engine/sound.js';
 import { h } from './engine/dom.js';
@@ -32,6 +32,7 @@ function record(room, mode) {
   const r = data.rooms[room.id] ??= {};
   return r[mode.id] ??= { history: [], solved: false, count: null };
 }
+const metaOf = (room, mode) => mode.meta ?? room.meta;     // an approach may have its own function
 const peek = (room, mode) => data.rooms[room.id]?.[mode.id];
 
 function show(el) {
@@ -77,7 +78,7 @@ function replay(room, mode, history) {
 
 const countText = (room, state) => {
   const c = room.counter(state);
-  return `${c.value} ${c.label}`;
+  return `${c.value} ${c.value === 1 ? c.label.replace(/s$/, '') : c.label}`;
 };
 
 let rendering = false;
@@ -88,7 +89,7 @@ function refresh(opts = {}, fx = {}) {
   rendering = true;
   view.render(state, fx);
   rendering = false;
-  projector.paint(render(room.code(state, cur.beat ?? {}), lang()), opts);
+  projector.paint(render(room.code(state, cur.beat ?? {}), lang(), metaOf(room, cur.mode)), opts);
   if (cur.beat) projector.mark(cur.beat, opts);
   setHint(room.hint(state));
   counterEl.textContent = countText(room, state);
@@ -107,7 +108,7 @@ const api = {
     if (!cur) return;
     cur.beat = b;
     if (rendering) return;            // refresh() paints it
-    projector.update(render(cur.room.code(cur.state, b), lang()));
+    projector.update(render(cur.room.code(cur.state, b), lang(), metaOf(cur.room, cur.mode)));
     projector.mark(b);
   },
   act(action) {
@@ -144,15 +145,16 @@ async function enter(room, mode) {
   rec.history = kept;
   show(playEl);
   const L = lang();
+  const meta = metaOf(room, mode);
   // Size the projector for the finished code, but never squeeze the room.
-  playEl.style.setProperty('--lines', mode.lines + (L.close ? mode.braces : 0) + (L.fallback ? 1 : 0));
+  playEl.style.setProperty('--lines', mode.lines + (L.close ? mode.braces : 0) + (needsFallback(meta, L) ? 1 : 0));
   playEl.style.setProperty('--room-min', mode.room + 'px');
   projector.reset({
-    title: signature(room.meta.fn, L),
+    title: signature(meta, L),
     comment: L.comment,
     ctx: [
-      signature(room.meta.fn, L),
-      ...contextLines(room.meta.inputs, L),
+      signature(meta, L),
+      ...contextLines(meta.inputs, L),
       `${L.comment} approach: ${mode.title.toLowerCase()}`,
     ],
   });
