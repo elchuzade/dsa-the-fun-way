@@ -165,12 +165,12 @@ export function summary(s) {
 export function explain(s) {
   if (s.mode === 'brute') return bruteExplain();
   return {
-    seen: 'Creates an empty hash map: the wall of cubbyholes. It remembers every number that came by and where it stood, and can find one straight away without searching.',
-    for: 'A loop. It walks the penguin down the row once, one block at a time, and runs the indented lines for each block.',
-    p: 'Works out the partner this block needs: the number that would bring it up to exactly the target.',
-    if: 'Asks the wall: has the partner already come by? This takes one look, however long the row is.',
-    ret: 'The pair is found. This hands back where the partner stood and where the penguin is now, and ends the function.',
-    st: 'Puts this number on the wall together with its position, so a later block can find it.',
+    seen: 'An empty hash map: the wall. It finds any number in one look.',
+    for: 'Loop: the penguin visits each block once.',
+    p: 'Which number does this block need?',
+    if: 'Is that number already on the wall?',
+    ret: 'Found it. Return both positions and stop.',
+    st: 'Save this number and its position on the wall.',
   };
 }
-export const words = () => ({ i: 'The position of the block the penguin stands on. i is short for "index", another word for position. Positions start at 0.' });
+export const words = mode => (mode === 'brute' ? {} : { i: 'Position of the penguin. Positions start at 0.' });

@@ -161,23 +161,19 @@ export function summary(s) {
 export function explain(s) {
   const out = {
     ...loopTexts,
-    'n.res': 'Creates the list of answers, one for each block, all starting at 0. A 0 that is never replaced means: no bigger number was found.',
-    'n.ret': 'Every block is done. This hands back the finished list of answers.',
-    'n.stack': 'Creates an empty stack: the plate. A stack is a pile where you can only add or remove at the top.',
-    'n.for': 'A loop. It walks the penguin down the row once, one block at a time, and runs the indented lines for each block.',
-    'n.while': (s.twice ? 'A loop. As long as' : 'Asks two things: is') + (s.twice
-      ? ' somebody is waiting on the stack and the top one is smaller than this block, it frees the top one and looks again.'
-      : ' somebody waiting on the stack, and is the top one smaller than this block?'),
-    'n.pop': 'Takes the top block off the stack and writes down its answer: the block the penguin is on is the bigger number it was waiting for.',
-    'n.push': 'Puts this block on top of the stack, where it waits for a bigger number. The stack keeps its position, not the number itself.',
+    'n.res': 'One answer per block. 0 means nothing bigger.',
+    'n.ret': 'All done. Return the answers.',
+    'n.stack': 'An empty stack: a pile you only touch at the top.',
+    'n.for': 'Loop: the penguin visits each block once.',
+    'n.while': s.twice ? 'Loop: repeat while the top block is smaller than this one.' : 'Is the top block smaller than this one?',
+    'n.pop': 'Take the top block off. This block is its answer.',
+    'n.push': 'Put this block on the stack to wait.',
   };
   for (const k of ['b.0', 'b.in', 'b.in2']) {
-    out[k + '.if'] = 'Asks: is the later block bigger than the one looking for an answer?';
-    out[k + '.ret'] = 'Writes down the answer: this is the next bigger number for that block.';
-    out[k + '.brk'] = 'Leaves the inner loop early. The first bigger number is the answer, so there is no need to look further.';
+    out[k + '.if'] = 'Is the later block bigger?';
+    out[k + '.ret'] = 'Save it as the answer.';
+    out[k + '.brk'] = 'Stop looking: the first bigger one is enough.';
   }
   return out;
 }
-export const words = mode => (mode === 'brute' ? {} : {
-  i: 'The position of the block the penguin stands on. i is short for "index", another word for position. Positions start at 0.',
-});
+export const words = mode => (mode === 'brute' ? {} : { i: 'Position of the penguin. Positions start at 0.' });

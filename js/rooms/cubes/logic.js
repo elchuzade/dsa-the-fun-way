@@ -220,33 +220,24 @@ export function summary(s) {
 export function explain(s) {
   const wrong = s.warn?.t === 'swap';
   return {
-    's.fori': 'The outer loop. Each round is one full walk along the row, and every walk carries the biggest remaining number to its final place.',
-    's.forj': 'A loop. It walks the j-penguin along the row and compares each block with its neighbour.',
-    's.forj2': 'The inner loop: one walk of the j-penguin. It stops earlier every time, because the last i blocks are already in place.',
-    's.if': wrong
-      ? 'Asks: is this block smaller than the one after it? That is the wrong way round for sorting small to big. Undo to change it.'
-      : 'Asks: is this block bigger than the one after it? If so, the two are in the wrong order.',
-    's.swap': 'Swaps the two neighbours, so the bigger number moves to the right.',
-    's.stay': 'A comment: a note for people that the computer skips. These two blocks stay where they are.',
-    'q.small': 'Asks: does this part have one block or none? Then there is nothing left to sort. Without this check the function would call itself forever.',
-    'q.done': 'Stops here and goes back to wherever this function was called from.',
-    'q.pivot': 'Picks the last block of this part as the pivot: the number every other block is compared with.',
-    'q.i': 'Marks where the next smaller block should go. At the beginning that is the first place of this part.',
-    'q.for': 'A loop. It walks the j-penguin over every block of this part except the pivot at the end.',
-    'q.if': s.warn?.t === 'swap'
-      ? 'Asks: is this block bigger than the pivot? Bigger blocks belong on the right, so this is the wrong way round. Undo to change it.'
-      : 'Asks: is this block smaller than the pivot? If so, it belongs on the left side.',
-    'q.swap': 'Swaps the smaller block into the place marked by split.',
-    'q.inc': 'Moves the mark one place to the right, ready for the next smaller block.',
-    'q.stay': 'A comment: a note for people that the computer skips. This block is not smaller than the pivot, so it stays.',
-    'q.place': 'Puts the pivot between the smaller and the bigger blocks. That is its final place.',
-    'q.left': 'The function calls itself to sort the part left of the pivot in the same way. This is called recursion.',
-    'q.right': 'The function calls itself again, now for the part right of the pivot.',
+    's.fori': 'Outer loop: each walk puts the next biggest block in place.',
+    's.forj': 'Loop: the j-penguin walks along the row.',
+    's.forj2': 'Inner loop: one walk, skipping blocks already in place.',
+    's.if': wrong ? 'Is this block smaller than the next? Wrong way round: undo it.' : 'Is this block bigger than the next?',
+    's.swap': 'Swap them, so the bigger one moves right.',
+    's.stay': 'A note: these two stay.',
+    'q.small': 'One block or none? Already sorted.',
+    'q.done': 'Stop here.',
+    'q.pivot': 'Pick the last block as the pivot.',
+    'q.i': 'The first smaller block will go here.',
+    'q.for': 'Loop: the j-penguin visits every block before the pivot.',
+    'q.if': wrong ? 'Is this block bigger than the pivot? Wrong way round: undo it.' : 'Is this block smaller than the pivot?',
+    'q.swap': 'Move it to the smaller side.',
+    'q.inc': 'Move split one place right.',
+    'q.stay': 'A note: this block stays.',
+    'q.place': 'Put the pivot in the middle, its final place.',
+    'q.left': 'Sort the left part the same way. This is recursion.',
+    'q.right': 'Sort the right part the same way.',
   };
 }
-export const words = mode => (mode === 'brute' ? {
-  i: 'How many walks are finished, which is also how many blocks at the end are already in place. i is short for "index".',
-  j: 'The position of the j-penguin. It compares the block here with the next one, at j + 1.',
-} : {
-  j: 'The position of the j-penguin: the block being compared with the pivot. j is a common name for a position in a loop.',
-});
+export const words = mode => (mode === 'brute' ? { i: 'How many walks are done.' } : {});

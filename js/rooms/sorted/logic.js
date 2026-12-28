@@ -188,17 +188,19 @@ export function summary(s) {
 export function explain(s) {
   if (s.mode === 'brute') return bruteExplain();
   const step = who => (who === 'left'
-    ? 'Moves the left penguin one block to the right. The blocks are sorted, so its next number is bigger and the total goes up.'
-    : 'Moves the right penguin one block to the left. The blocks are sorted, so its next number is smaller and the total goes down.');
+    ? 'Left penguin steps right, to a bigger number.'
+    : 'Right penguin steps left, to a smaller number.');
   return {
-    'r.left': 'Puts the left penguin on the first block, the smallest number. Positions start at 0, so the first block is 0.',
-    'r.right': 'Puts the right penguin on the last block, the biggest number.',
-    'r.while': 'A loop. It repeats the indented lines for as long as the left penguin is still to the left of the right one. When they meet, there are no pairs left.',
-    'r.total': 'Adds up the numbers on the two blocks the penguins stand on and keeps the sum in total.',
-    'r.if.==': 'Asks: is the sum exactly the target?',
-    'r.if.>': 'Asks: is the sum too big?',
-    'r.if.<': 'Asks: is the sum too small?',
-    'r.do.==': 'The pair is found. This hands back the positions of the two penguins and ends the function.',
+    'r.left': 'Left penguin starts on the first block, the smallest.',
+    'r.right': 'Right penguin starts on the last block, the biggest.',
+    'r.while': 'Loop: repeat until the penguins meet.',
+    'r.total': 'Add up the two blocks.',
+    'r.if.==': 'Is the total exactly the target?',
+    'r.if.>': 'Is the total too big?',
+    'r.if.<': 'Is the total too small?',
+    'r.if.>.else': 'Otherwise, the total is too big.',
+    'r.if.<.else': 'Otherwise, the total is too small.',
+    'r.do.==': 'Found it. Return both positions and stop.',
     'r.do.>': step(s.rules['>']),
     'r.do.<': step(s.rules['<']),
   };

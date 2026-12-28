@@ -83,7 +83,7 @@ export function createProjector(root) {
     panel.append(h('p', 'what', why.text));
     // The tapped variable comes first.
     const mine = p => !!next.v && p.name === next.v;
-    const parts = [...why.parts.filter(mine), ...why.parts.filter(p => !mine(p))];
+    const parts = [...why.parts.filter(mine), ...why.parts.filter(p => !mine(p) && !p.quiet)];
     if (parts.length) {
       const dl = h('dl');
       for (const p of parts) {

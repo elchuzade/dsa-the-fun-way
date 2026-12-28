@@ -90,14 +90,15 @@ export function bruteSummary(s, nums) {
 
 // What each line does, for a player who taps it.
 export const loopTexts = {
-  'b.fori': 'The outer loop. It moves the i-penguin along the row, one block at a time. For each stop of i, everything inside runs again from the start.',
-  'b.forj': 'A loop. It moves the j-penguin along the blocks after the first one and repeats the check inside for each of them.',
-  'b.forj2': 'The inner loop. It walks the j-penguin over every block after i. It starts at i + 1 because the earlier pairs were already tested.',
+  'b.fori': 'Outer loop: the i-penguin visits each block.',
+  'b.forj': 'Loop: the j-penguin visits each block after the first.',
+  'b.forj2': 'Inner loop: the j-penguin visits every block after i.',
 };
 export function bruteExplain() {
-  const test = 'Adds the numbers on the two blocks and asks: is that exactly the target? The indented line below only runs if the answer is yes.';
-  const ret = 'The pair is found. This hands back the positions of the two blocks and ends the function, so no more pairs are tested.';
   const out = { ...loopTexts };
-  for (const k of ['b.0', 'b.in', 'b.in2']) { out[k + '.if'] = test; out[k + '.ret'] = ret; }
+  for (const k of ['b.0', 'b.in', 'b.in2']) {
+    out[k + '.if'] = 'Do these two blocks add up to the target?';
+    out[k + '.ret'] = 'Found it. Return both positions and stop.';
+  }
   return out;
 }
