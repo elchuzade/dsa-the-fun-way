@@ -8,7 +8,7 @@
 import { rooms, upcoming } from './rooms/index.js';
 import { createProjector } from './engine/projector.js';
 import { LANGS, langById, render, signature, contextLines, needsFallback } from './engine/codegen.js';
-import { explainLine, explainContext, wordsFor } from './engine/explain.js';
+import { explainLine, explainContext, explainQuestion, wordsFor } from './engine/explain.js';
 import { load, save } from './engine/store.js';
 import { sfx, setSound, buzz } from './engine/sound.js';
 import { h } from './engine/dom.js';
@@ -148,12 +148,14 @@ async function enter(room, mode) {
   const L = lang();
   const meta = metaOf(room, mode);
   // Size the projector for the finished code, but never squeeze the room.
-  playEl.style.setProperty('--lines', mode.lines + (L.close ? mode.braces : 0) + (needsFallback(meta, L) ? 1 : 0));
+  const asked = Math.ceil((room.question.length + 3) / 44);     // the question wraps above the code
+  playEl.style.setProperty('--lines', asked + mode.lines + (L.close ? mode.braces : 0) + (needsFallback(meta, L) ? 1 : 0));
   playEl.style.setProperty('--room-min', mode.room + 'px');
   const words = wordsFor(room, mode);
   projector.reset({
     vars: Object.keys(words),
-    explain: at => (typeof at === 'number' ? explainContext(at, meta.inputs, words) : explainLine(at, L, room.explain(cur.state), words)),
+    question: room.question,
+    explain: at => (at === 'ask' ? explainQuestion() : typeof at === 'number' ? explainContext(at, meta.inputs, words) : explainLine(at, L, room.explain(cur.state), words)),
     title: signature(meta, L),
     comment: L.comment,
     ctx: [
@@ -305,6 +307,7 @@ function showPick(room) {
   show(pickEl);
   $('#pick-kicker').textContent = `Room ${rooms.indexOf(room) + 1}`;
   $('#pick-title').textContent = room.title;
+  $('#pick-question').textContent = room.question;
   const list = $('#pick-list');
   list.innerHTML = '';
   room.modes.forEach((mode, n) => {

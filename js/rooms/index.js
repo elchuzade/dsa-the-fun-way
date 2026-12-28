@@ -5,6 +5,7 @@
 // logic.js (pure, no DOM) exports:
 //   meta            { fn: ['two', 'sum'], shape: 'pair', inputs: { numbers, target } }
 //                   shape: see SHAPES in codegen.js. A mode may carry its own meta.
+//   question        what an interviewer would ask; shown above the code as a comment
 //   modes           [{ id, title, blurb, time, space, lines, braces, room }]
 //                   the approaches the player can pick, with their complexity
 //   initial(mode)   starting state (plain JSON) for that approach

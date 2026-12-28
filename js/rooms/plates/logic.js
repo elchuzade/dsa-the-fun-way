@@ -8,6 +8,9 @@ import { loopTexts } from '../shared/brute.js';
 export const NUMS = [20, 12, 9, 3, 5, 7, 16];
 const N = NUMS.length;
 
+// What an interviewer would ask.
+export const question = 'Given a list of numbers, find for each one the first bigger number to its right. If there is none, the answer is 0.';
+
 export const meta = { fn: ['next', 'bigger'], shape: 'each', inputs: { numbers: NUMS } };
 
 export const modes = [

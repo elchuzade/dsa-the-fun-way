@@ -9,6 +9,9 @@ export const TARGET = 14;
 export const SLOTS = 20;          // cubbyholes on the wall, one per possible number
 const N = NUMS.length;
 
+// What an interviewer would ask.
+export const question = 'Given an unsorted list of numbers and a target, return the positions of the two numbers that add up to the target. Exactly one pair works.';
+
 export const meta = { fn: ['two', 'sum'], inputs: { numbers: NUMS, target: TARGET } };
 
 // The ways to solve this room. `lines` is the length of the finished code.

@@ -8,6 +8,9 @@ export const NUMS = [1, 3, 5, 9, 12, 16, 20];
 export const TARGET = 14;
 const N = NUMS.length;
 
+// What an interviewer would ask.
+export const question = 'Given a sorted list of numbers and a target, return the positions of the two numbers that add up to the target. Exactly one pair works.';
+
 export const meta = { fn: ['two', 'sum'], inputs: { numbers: NUMS, target: TARGET } };
 
 // The ways to solve this room. `lines` and `braces` give the length of the finished

@@ -146,3 +146,8 @@ export function explainContext(i, inputs, words) {
     ? { text: 'The value the function is given in this room.', parts: [{ code: n, text: words[n], name: n }] }
     : { text: 'The way of solving the room that you picked.', parts: [] };
 }
+
+export const explainQuestion = () => ({
+  text: 'The question an interviewer would ask you. The code below is your answer to it. It is written as a comment: a note for people that the computer skips.',
+  parts: [],
+});

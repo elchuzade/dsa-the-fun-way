@@ -9,6 +9,9 @@ import { markRun } from '../../engine/codegen.js';
 export const NUMS = [11, 5, 14, 17, 2, 8];
 const N = NUMS.length;
 
+// What an interviewer would ask.
+export const question = 'Given a list of numbers, sort it from small to big, in place, without using a built-in sort.';
+
 export const meta = { fn: ['bubble', 'sort'], shape: 'sort', inputs: { numbers: NUMS } };
 const quickFn = ['quick', 'sort'];
 

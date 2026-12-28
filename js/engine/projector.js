@@ -36,9 +36,13 @@ export function createProjector(root) {
   const panel = root.querySelector('.p-why');
   const closeBtn = root.querySelector('.p-close');
   let vars = new Set();
+  let question = '';
   let explain = () => null;   // (line or context index) -> { text, parts }
   let byKey = new Map();      // line key -> the line on screen
   let picked = null;          // { k, v }: the tapped line and, if one was hit, the variable
+
+  // Scroll so all the marked lines show; if they cannot all fit, the first one wins.
+  const reveal = (first, last) => { for (const d of [last, first]) d?.scrollIntoView({ block: 'nearest' }); };
 
   const isBig = () => root.classList.contains('big');
   const rows = () => [...ctx.children, ...code.children];
@@ -68,14 +72,14 @@ export function createProjector(root) {
     root.classList.toggle('asking', !!next);
     panel.replaceChildren();
     if (!next) {
-      panel.append(h('p', 'tip', code.querySelector('[data-k]') ? 'Tap any line to see what it does.' : 'Move something in the room first. Then tap a line here to see what it does.'));
+      panel.append(h('p', 'tip', byKey.size ? 'Tap any line to see what it does.' : 'Move something in the room first. Then tap a line here to see what it does.'));
       return;
     }
     const last = hits[hits.length - 1], depth = d => d.textContent.search(/\S/);
     if (code.contains(last)) {
       for (let d = last.nextElementSibling; d && depth(d) > depth(last); d = d.nextElementSibling) d.classList.add('inside');
     }
-    const why = explain(next.k.startsWith('ctx.') ? +next.k.slice(4) : byKey.get(next.k));
+    const why = explain(next.k === 'ask' ? 'ask' : next.k.startsWith('ctx.') ? +next.k.slice(4) : byKey.get(next.k));
     panel.append(h('p', 'what', why.text));
     // The tapped variable comes first.
     const mine = p => !!next.v && p.name === next.v;
@@ -105,13 +109,14 @@ export function createProjector(root) {
   });
 
   return {
-    // { title, ctx: [lines], comment, vars: [names], explain }
+    // { title, ctx: [lines], question, comment, vars: [names], explain }
     reset(meta) {
       prev = new Map();
       shown = new Map();
       mark = meta.comment;
       title.textContent = meta.title;
       vars = new Set(meta.vars);
+      question = meta.question;
       explain = meta.explain;
       byKey = new Map();
       picked = null;
@@ -130,9 +135,14 @@ export function createProjector(root) {
     // silent: draw without marking anything as new (used when a room is reopened).
     paint(lines, { silent = false } = {}) {
       code.innerHTML = '';
-      let focus = null, folded = false;
+      let focus = null, end = null, folded = false;
+      const q = h('div', 'ln question', `${mark} ${question}`);
+      q.dataset.k = 'ask';
+      q.tabIndex = 0;
+      q.style.setProperty('--ind', mark.length + 1);
+      code.append(q);
       if (!lines.length) {
-        code.append(h('div', 'ln empty', `${mark} move something in the room.\n${mark} the code writes itself here.`));
+        code.append(h('div', 'ln empty', `\n${mark} move something in the room.\n${mark} the code writes itself here.`));
       }
       for (const l of lines) {
         const d = h('div', 'ln');
@@ -145,10 +155,12 @@ export function createProjector(root) {
         if (!silent && changed) {
           d.classList.add('hot');
           focus = focus || d;
+          end = d;
           if (l.loop && !prev.has(l.k)) folded = true;
         } else if (l.run) {
           d.classList.add('run');
           focus = focus || d;
+          end = d;
         }
         code.append(d);
       }
@@ -160,7 +172,7 @@ export function createProjector(root) {
       const longest = Math.max(0, ...lines.map(l => l.t.length + (l.loop ? mark.length + (l.node?.op === 'while' && !l.t.startsWith(' ') ? 23 : 8) : 0)));
       const fit = (code.clientWidth - 22) / (longest * 0.605);
       code.style.setProperty('--fit', Math.max(8.9, Math.min(13, fit)) + 'px');
-      if (focus) focus.scrollIntoView({ block: 'nearest' });
+      reveal(focus, end);
       if (folded) {
         chip.classList.add('show');
         clearTimeout(chipTimer);
@@ -175,7 +187,7 @@ export function createProjector(root) {
 
     // The lines being acted out right now, and the live values behind the loops.
     mark({ lit, notes = {} }, { silent = false } = {}) {
-      let first = null;
+      let first = null, last = null;
       const now = new Map();
       for (const d of code.children) {
         const k = (d.dataset.k ?? '').split('~')[0];
@@ -184,7 +196,7 @@ export function createProjector(root) {
           d.classList.toggle('lit', on);
           d.classList.remove('run');
           if (lit.length && !on) d.classList.remove('hot');   // only the acted-out lines stand out
-          if (on) first ??= d;
+          if (on) { first ??= d; last = d; }
         }
         if (!notes[k]) continue;
         const el = d.querySelector('.note') || d.appendChild(h('span', 'note'));
@@ -197,7 +209,7 @@ export function createProjector(root) {
         }
       }
       shown = now;
-      if (first) first.scrollIntoView({ block: 'nearest' });
+      reveal(first, last);
     },
 
     // Point at a line the player's move contradicts.
