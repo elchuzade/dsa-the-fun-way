@@ -1,0 +1,8 @@
+# deploy output, holds Vercel's local token
+.deploy/
+.vercel/
+.env*
+.claude/
+.DS_Store
+# Blender's automatic backups
+*.blend1

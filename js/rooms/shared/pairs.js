@@ -1,0 +1,137 @@
+// The view of brute force, for any room: penguin i marks a block, penguin j walks
+// the rest of the row. Tap j (or drag it) to test the next pair.
+
+import { openStage, V } from '../../engine3d/stage.js';
+import { makeFloe, makeDoor, makePenguin, RING } from '../../engine3d/actors.js';
+import { makeRow } from '../../engine3d/row.js';
+import { nextPair } from './brute.js';
+
+export async function mountPairs(host, api, { nums, target }) {
+  const stage = await openStage(host);
+  let s = null, busy = false, timers = [], hover = -1, testing = null;
+  const n = nums.length, at = { i: -1, j: -1 };
+
+  makeFloe(stage, 5.6);
+  const door = stage.add(makeDoor(stage, target));
+  door.position.z = -2.2;
+  const row = makeRow(stage, nums);
+  row.belt.set(false, false);
+  const pi = makePenguin(stage, 'i', 'right'), pj = makePenguin(stage, 'j', 'left');
+  stage.add(pi.object, pj.object);
+  stage.frame([...row.bounds, [0, 2.95, -2.2], [0, 0, 2]], 27);
+
+  let mid = V();
+  const bubble = stage.label('bubble3', () => (testing ? mid : null));
+
+  function where() {
+    const next = s.solved ? null : nextPair(s, n);
+    const last = s.brute[s.brute.length - 1];
+    if (!next) return last ? { i: last[0], j: last[1] } : { i: 0, j: 0 };
+    return { i: next[0], j: last && last[0] === next[0] ? last[1] : next[0] };
+  }
+
+  function put(i, j, animate) {
+    const both = i === j;                         // side by side on one block
+    for (const [p, key, col, dx] of [[pi, 'i', i, both ? -.27 : 0], [pj, 'j', j, both ? .27 : 0]]) {
+      p.floor = row.on(col).y;
+      const to = row.on(col, dx), far = p.object.position.distanceTo(to) > .02;
+      if (!animate || at[key] === -1) p.place(to); else if (far) p.travel(to);
+      at[key] = col;
+    }
+    pi.look = both ? 0 : .5; pj.look = both ? 0 : -.5;
+    stage.lean = row.x((i + j) / 2) / 4;
+  }
+
+  function paint() {
+    const next = s.solved ? null : nextPair(s, n);
+    row.blocks.forEach((b, k) => {
+      const glow = !busy && !!s.found && s.found.includes(k);
+      const look = { glow, dim: 1 };
+      if (testing) { if (testing.includes(k)) look.ring = RING.amber; }
+      else if (next) {
+        if (k === next[0]) look.ring = RING.amber;
+        if (k === next[1]) { look.ring = RING.amber; look.dashed = hover !== k; }
+        if (k > next[0] && k < next[1]) look.dim = .62;
+        if (k < next[0]) look.dim = .34;
+      }
+      b.setLook(look);
+      row.label(k, next && k === next[0] ? `i=${k}` : next && k === next[1] ? `j=${k}` : k, !!next && (k === next[0] || k === next[1]));
+    });
+  }
+
+  function clear() {
+    timers.forEach(clearTimeout);
+    timers = []; busy = false; testing = null;
+  }
+  const settle = animate => { const w = where(); put(w.i, w.j, animate); paint(); };
+  const cheer = () => { pi.cheering = pj.cheering = 2.6; };
+
+  // There is only ever one next pair, so a tap on either penguin or on the dashed
+  // block is enough. A tap while j is still busy counts: it goes as soon as he is ready.
+  let queued = false;
+  const ready = () => !busy && !pj.sliding();
+  const go = () => {
+    if (s.solved) return;
+    if (!ready()) { queued = true; return; }
+    queued = false;
+    const next = nextPair(s, n);
+    if (next) api.act({ t: 'pair', a: next[0], b: next[1] });
+  };
+  stage.onTick(() => { if (queued && ready()) go(); });
+
+  stage.grab({
+    object: pj.object, centre: pj.middle, radius: 44,
+    enabled: () => ready() && !s.solved,
+    onBlocked: go,
+    onTap: go,
+    onStart: () => { pj.held = true; },
+    pick: p => row.nearest(p.x),
+    onHover: c => { hover = c ?? -1; paint(); },
+    onDrop: c => {
+      const w = where();
+      return c !== w.j && api.act({ t: 'pair', a: w.i, b: c });
+    },
+    onEnd: () => { pj.held = false; },
+    back: () => settle(true),
+  });
+  stage.grab({
+    centre: pi.middle, radius: 38, onTap: go,
+    onBlocked: () => { if (!s.solved) api.say('This penguin marks block i. It steps along by itself when a row is finished.'); },
+  });
+  row.blocks.forEach((_, k) => stage.grab({
+    centre: () => row.spot(k).add(V(0, .45, .4)), radius: 24,
+    onTap: () => { const next = nextPair(s, n); if (!s.solved && next && next[1] === k) go(); },
+  }));
+
+  return {
+    render(ns, fx = {}) {
+      const first = s === null;
+      s = ns;
+      clear();
+      pj.held = false;
+      queued = false;
+      if (!fx.pair) {
+        settle(!first);
+        door.setOpen(s.solved, !first);
+        return;
+      }
+      const { i, j, sum, hit } = fx.pair;
+      busy = true; testing = [i, j];
+      put(i, j, true);
+      paint();
+      mid = V(Math.max(-2.2, Math.min(2.2, (row.x(i) + row.x(j)) / 2)), 2.75, 0);
+      bubble.className = 'l3 bubble3';
+      bubble.textContent = `${nums[i]} + ${nums[j]} = …`;
+      timers.push(setTimeout(() => {
+        bubble.textContent = `${nums[i]} + ${nums[j]} = ${sum}`;
+        bubble.classList.add(hit ? 'yes' : 'no');
+      }, 550));
+      timers.push(setTimeout(() => {
+        clear(); settle(true);
+        door.setOpen(s.solved);
+        if (s.solved) cheer();
+      }, hit ? 900 : 1300));
+    },
+    destroy() { clear(); stage.close(host); },
+  };
+}

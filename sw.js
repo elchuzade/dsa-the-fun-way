@@ -1,0 +1,74 @@
+// Offline support. Everything the game needs is cached on the first visit.
+// Bump VERSION whenever a file in FILES changes.
+
+const VERSION = 'code-rooms-v12';
+const FILES = [
+  './',
+  'index.html',
+  'manifest.webmanifest',
+  'css/style.css',
+  'js/main.js',
+  'js/engine/codegen.js',
+  'js/engine/dom.js',
+  'js/engine/projector.js',
+  'js/engine/sound.js',
+  'js/engine/store.js',
+  'js/engine/track.js',
+  'js/rooms/index.js',
+  'js/rooms/shared/brute.js',
+  'js/rooms/shared/pairs.js',
+  'js/rooms/sorted/logic.js',
+  'js/rooms/sorted/view.js',
+  'js/rooms/jumbled/logic.js',
+  'js/rooms/jumbled/view.js',
+  'js/engine3d/stage.js',
+  'js/engine3d/actors.js',
+  'js/engine3d/row.js',
+  'js/vendor/three/three.module.js',
+  'js/vendor/three/three.core.js',
+  'js/vendor/three/GLTFLoader.js',
+  'js/vendor/three/BufferGeometryUtils.js',
+  'js/vendor/three/SkeletonUtils.js',
+  'js/vendor/three/RoundedBoxGeometry.js',
+  'assets/penguin.glb',
+  'assets/penguin.png',
+  'icons/icon.svg',
+  'icons/icon-180.png',
+  'icons/icon-192.png',
+  'icons/icon-512.png',
+];
+
+self.addEventListener('install', e => {
+  e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
+});
+
+self.addEventListener('activate', e => {
+  e.waitUntil(
+    caches.keys()
+      .then(keys => Promise.all(keys.filter(k => k !== VERSION).map(k => caches.delete(k))))
+      .then(() => self.clients.claim())
+  );
+});
+
+// Answer from the cache at once (good on a patchy connection) and refresh the
+// cached copy in the background when the network is there.
+self.addEventListener('fetch', e => {
+  const req = e.request;
+  if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
+  e.respondWith(
+    caches.open(VERSION).then(async cache => {
+      const cached = await cache.match(req, { ignoreSearch: true });
+      const fresh = fetch(req, { cache: 'no-cache' })
+        .then(res => {
+          if (res.ok) cache.put(req, res.clone());
+          return res;
+        })
+        .catch(() => null);
+      if (cached) return cached;
+      const res = await fresh;
+      if (res) return res;
+      if (req.mode === 'navigate') return cache.match('index.html');
+      return Response.error();
+    })
+  );
+});

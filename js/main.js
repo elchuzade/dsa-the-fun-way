@@ -1,0 +1,382 @@
+// App shell: room list, choosing an approach, moves, undo, saving.
+//
+// Addresses:  #            all rooms
+//             #lang        choose the language the projector writes in
+//             #sorted      choose an approach for that room
+//             #sorted/brute  play that room with that approach
+
+import { rooms, upcoming } from './rooms/index.js';
+import { createProjector } from './engine/projector.js';
+import { LANGS, langById, render, signature, contextLines } from './engine/codegen.js';
+import { load, save } from './engine/store.js';
+import { sfx, setSound, buzz } from './engine/sound.js';
+import { h } from './engine/dom.js';
+import { track } from './engine/track.js';
+
+const $ = sel => document.querySelector(sel);
+const homeEl = $('#home'), pickEl = $('#pick'), langEl = $('#lang'), playEl = $('#play'), roomEl = $('#room');
+const hintEl = $('#hint'), resultEl = $('#result');
+const undoBtn = $('#undo'), restartBtn = $('#restart'), counterEl = $('#counter');
+const soundBtn = $('#sound'), langBtn = $('#lang-btn');
+
+const data = load();
+const projector = createProjector($('#projector'));
+let cur = null;               // { room, mode, rec, state, view }
+let hintText = '', sayTimer = 0, resultTimer = 0, restartTimer = 0;
+
+const persist = () => save(data);
+const lang = () => langById(data.lang);
+
+// Each approach to a room keeps its own moves, so both can be in progress.
+function record(room, mode) {
+  const r = data.rooms[room.id] ??= {};
+  return r[mode.id] ??= { history: [], solved: false, count: null };
+}
+const peek = (room, mode) => data.rooms[room.id]?.[mode.id];
+
+function show(el) {
+  for (const s of [homeEl, pickEl, langEl, playEl]) s.hidden = s !== el;
+}
+
+// ---- messages ------------------------------------------------------------
+
+function setHint(text) {
+  hintText = text;
+  if (!hintEl.classList.contains('warn')) hintEl.textContent = text;
+}
+
+function say(text) {
+  hintEl.textContent = text;
+  hintEl.classList.remove('warn');
+  void hintEl.offsetWidth;
+  hintEl.classList.add('warn');
+  clearTimeout(sayTimer);
+  sayTimer = setTimeout(clearSay, 3600);
+}
+
+function clearSay() {
+  clearTimeout(sayTimer);
+  hintEl.classList.remove('warn');
+  hintEl.textContent = hintText;
+}
+
+// ---- playing a room ------------------------------------------------------
+
+// State is never stored: it is rebuilt by replaying the saved moves.
+function replay(room, mode, history) {
+  let state = room.initial(mode.id);
+  const kept = [];
+  for (const a of history) {
+    const r = room.apply(state, a);
+    if (!r.state) break;
+    state = r.state;
+    kept.push(a);
+  }
+  return { state, kept };
+}
+
+const countText = (room, state) => {
+  const c = room.counter(state);
+  return `${c.value} ${c.label}`;
+};
+
+function refresh(opts = {}, fx = {}) {
+  const { room, state, view, rec } = cur;
+  view.render(state, fx);
+  projector.paint(render(room.code(state), lang()), opts);
+  setHint(room.hint(state));
+  counterEl.textContent = countText(room, state);
+  undoBtn.disabled = rec.history.length === 0;
+  // A move that went the wrong way: the hint asks about it and Undo lights up.
+  hintEl.classList.toggle('ask', !!state.warn);
+  undoBtn.classList.toggle('ask', !!state.warn);
+}
+
+const about = () => ({ room: cur.room.id, approach: cur.mode.id, language: lang().id });
+
+const api = {
+  say,
+  act(action) {
+    if (!cur) return false;
+    const r = cur.room.apply(cur.state, action);
+    if (!r.state) {
+      if (r.reject) { say(r.reject); sfx.bad(); buzz(30); }
+      if (r.flash) projector.flash(r.flash);
+      return false;
+    }
+    clearSay();
+    if (!cur.played) { cur.played = true; track('dsa_played', about()); }
+    cur.rec.history.push(action);
+    const had = cur.state.warn;
+    cur.state = r.state;
+    const won = cur.room.solved(cur.state);
+    if (won) { cur.rec.solved = true; cur.rec.count = countText(cur.room, cur.state); track('dsa_solved', { ...about(), result: cur.rec.count }); }
+    persist();
+    refresh({}, r.fx || {});
+    buzz(8);
+    if (won) { sfx.win(); showResult(2300);    // time to see the penguins cheer
+      } else if (cur.state.warn && JSON.stringify(cur.state.warn) !== JSON.stringify(had)) sfx.bad(); else sfx.tick();
+    return true;
+  },
+};
+
+let visit = 0;                // so a slow 3D load cannot open a room already left
+
+async function enter(room, mode) {
+  leave();
+  const mine = ++visit;
+  const rec = record(room, mode);
+  const { state, kept } = replay(room, mode, rec.history);
+  rec.history = kept;
+  show(playEl);
+  const L = lang();
+  // Size the projector for the finished code, but never squeeze the room.
+  playEl.style.setProperty('--lines', mode.lines + (L.close ? mode.braces : 0) + (L.fallback ? 1 : 0));
+  playEl.style.setProperty('--room-min', mode.room + 'px');
+  projector.reset({
+    title: signature(room.meta.fn, L),
+    comment: L.comment,
+    ctx: [
+      signature(room.meta.fn, L),
+      ...contextLines(room.meta.inputs, L),
+      `${L.comment} approach: ${mode.title.toLowerCase()}`,
+    ],
+  });
+  $('#bigo-time').textContent = mode.time;
+  $('#bigo-space').textContent = mode.space;
+  roomEl.replaceChildren(h('p', 'loading', 'Getting the ice ready…'));
+  counterEl.textContent = '';
+  setHint('');
+  undoBtn.disabled = true;
+  let view;
+  try {
+    const { mount } = await room.view();
+    if (mine !== visit) return;
+    const host = h('div', 'stage3d');
+    roomEl.replaceChildren(host);
+    view = await mount(host, api, mode.id);
+  } catch (e) {
+    console.error(e);
+    if (mine === visit) roomEl.replaceChildren(h('p', 'loading', 'The room could not open. This browser may have 3D graphics (WebGL) turned off, or the connection dropped. Go back and try again.'));
+    return;
+  }
+  if (mine !== visit) { view.destroy(); return; }
+  cur = { room, mode, rec, state, view };
+  persist();
+  refresh({ silent: true });
+  if (room.solved(state)) showResult(0);
+}
+
+function leave() {
+  hintEl.classList.remove('ask');
+  undoBtn.classList.remove('ask');
+  visit++;
+  hideResult();
+  clearSay();
+  if (cur) { cur.view.destroy(); cur = null; }
+}
+
+function undo() {
+  if (!cur || !cur.rec.history.length) return;
+  hideResult();
+  clearSay();
+  cur.rec.history.pop();
+  cur.state = replay(cur.room, cur.mode, cur.rec.history).state;
+  persist();
+  refresh({}, { undo: true });
+  sfx.tick();
+}
+
+function restart() {
+  if (!cur) return;
+  hideResult();
+  clearSay();
+  cur.rec.history = [];
+  cur.state = cur.room.initial(cur.mode.id);
+  persist();
+  projector.paint([], { silent: true });
+  refresh({ silent: true });
+}
+
+// ---- the open door -------------------------------------------------------
+
+function hideResult() {
+  clearTimeout(resultTimer);
+  resultEl.classList.remove('show');
+  resultEl.hidden = true;
+}
+
+function showResult(delay) {
+  clearTimeout(resultTimer);
+  resultTimer = setTimeout(() => {
+    if (!cur) return;
+    const { room, mode } = cur;
+    const sum = room.summary(cur.state);
+    const next = rooms[rooms.indexOf(room) + 1];
+    resultEl.innerHTML = '';
+    resultEl.append(h('h2', '', sum.title));
+    sum.lines.slice(1).forEach(l => resultEl.append(h('p', '', l)));
+
+    // Every approach to this room, side by side.
+    const list = h('ul', 'compare');
+    for (const m of room.modes) {
+      const li = h('li', m === mode ? 'here' : '');
+      const r = peek(room, m);
+      li.append(h('b', '', m.title), h('i', '', `${m.time} time, ${m.space} space`), h('span', '', r?.solved ? r.count : 'not tried yet'));
+      list.append(li);
+    }
+    resultEl.append(list);
+
+    const others = room.modes.filter(m => m !== mode);
+    const other = others.find(m => !peek(room, m)?.solved) || others[0];
+    const fresh = other && !peek(room, other)?.solved;
+    const row = h('div', 'row');
+    if (other) {
+      const b = h('button', fresh ? 'btn primary' : 'btn', (fresh ? 'Try ' : 'See ') + other.title.toLowerCase());
+      b.addEventListener('click', () => { location.hash = `${room.id}/${other.id}`; });
+      row.append(b);
+    }
+    const go = h('button', fresh ? 'btn' : 'btn primary', next ? 'Next room' : 'All rooms');
+    go.addEventListener('click', () => { location.hash = next ? next.id : ''; });
+    row.append(go);
+    resultEl.append(row);
+
+    resultEl.hidden = false;
+    void resultEl.offsetWidth;
+    resultEl.classList.add('show');
+  }, delay);
+}
+
+// ---- lists ---------------------------------------------------------------
+
+function card(tag, badge, title, sub, status, done) {
+  const b = h(tag, 'card');
+  const n = h('span', 'n', badge);
+  const what = h('span', 'what');
+  what.append(h('b', '', title), h('small', '', sub));
+  b.append(n, what, h('span', 'status' + (done ? ' done' : ''), status));
+  return b;
+}
+
+function showHome() {
+  leave();
+  show(homeEl);
+  langBtn.textContent = `Language: ${lang().name}`;
+  const list = $('#rooms');
+  list.innerHTML = '';
+  rooms.forEach((room, n) => {
+    const done = room.modes.filter(m => peek(room, m)?.solved).length;
+    const begun = room.modes.some(m => peek(room, m)?.history.length);
+    const status = done ? `${done} of ${room.modes.length} solved` : begun ? 'In progress' : '';
+    const b = card('button', n + 1, room.title, room.teaches, status, done === room.modes.length);
+    b.dataset.track = `room: ${room.title}`;
+    b.addEventListener('click', () => { location.hash = room.id; });
+    list.append(b);
+  });
+  upcoming.forEach((room, n) => {
+    const d = card('div', rooms.length + n + 1, room.title, room.teaches, 'Soon', false);
+    d.classList.add('soon');
+    list.append(d);
+  });
+}
+
+function showPick(room) {
+  leave();
+  show(pickEl);
+  $('#pick-kicker').textContent = `Room ${rooms.indexOf(room) + 1}`;
+  $('#pick-title').textContent = room.title;
+  const list = $('#pick-list');
+  list.innerHTML = '';
+  room.modes.forEach((mode, n) => {
+    const r = peek(room, mode);
+    const status = r?.solved ? r.count : r?.history.length ? 'In progress' : '';
+    const b = card('button', 'ABCD'[n], mode.title, mode.blurb, status, !!r?.solved);
+    b.dataset.track = `approach: ${mode.title}`;
+    b.addEventListener('click', () => { location.hash = `${room.id}/${mode.id}`; });
+    list.append(b);
+  });
+}
+
+// Shown before anything else on a first visit, and again from the room list.
+function showLang() {
+  leave();
+  show(langEl);
+  const list = $('#lang-list');
+  list.innerHTML = '';
+  for (const L of LANGS) {
+    const b = h('button', 'btn pick' + (L.id === data.lang ? ' on' : ''), L.name);
+    b.dataset.track = `language: ${L.name}`;
+    b.addEventListener('click', () => {
+      data.lang = L.id;
+      persist();
+      if (location.hash === '#lang') location.hash = ''; else route();
+    });
+    list.append(b);
+  }
+}
+
+function route() {
+  if (!data.lang || location.hash === '#lang') { showLang(); return; }
+  const [roomId, modeId] = location.hash.slice(1).split('/');
+  const room = rooms.find(r => r.id === roomId);
+  if (!room) { if (location.hash.length > 1) location.hash = ''; else showHome(); return; }
+  const mode = room.modes.find(m => m.id === modeId);
+  if (mode) enter(room, mode); else showPick(room);
+}
+
+// ---- wiring --------------------------------------------------------------
+
+undoBtn.addEventListener('click', undo);
+$('#back').addEventListener('click', () => { location.hash = cur ? cur.room.id : ''; });
+$('#go-home').addEventListener('click', () => { location.hash = ''; });
+$('#pick-back').addEventListener('click', () => { location.hash = ''; });
+langBtn.addEventListener('click', () => { location.hash = 'lang'; });
+
+// Restart asks for a second tap, so a slip of the thumb costs nothing.
+restartBtn.addEventListener('click', () => {
+  if (restartBtn.classList.contains('sure')) {
+    clearTimeout(restartTimer);
+    restartBtn.classList.remove('sure');
+    restartBtn.textContent = 'Restart';
+    restart();
+  } else {
+    restartBtn.classList.add('sure');
+    restartBtn.textContent = 'Sure?';
+    restartTimer = setTimeout(() => {
+      restartBtn.classList.remove('sure');
+      restartBtn.textContent = 'Restart';
+    }, 2500);
+  }
+});
+
+function paintSound() {
+  soundBtn.textContent = data.sound ? 'Sound: on' : 'Sound: off';
+  soundBtn.setAttribute('aria-pressed', String(!!data.sound));
+}
+soundBtn.addEventListener('click', () => {
+  data.sound = !data.sound;
+  setSound(data.sound);
+  persist();
+  paintSound();
+  sfx.tick();
+});
+paintSound();
+// Browsers only allow audio after a touch, so sound wakes on the first one.
+window.addEventListener('pointerdown', () => { if (data.sound) setSound(true); }, { once: true });
+
+window.addEventListener('hashchange', route);
+document.addEventListener('contextmenu', e => e.preventDefault());
+track('dsa_opened', {
+  $referrer: document.referrer || '$direct',
+  $referring_domain: document.referrer ? new URL(document.referrer).host : '$direct',
+  home_screen: matchMedia('(display-mode: standalone)').matches,
+});
+route();
+
+if ('serviceWorker' in navigator) {
+  // Online the page carries a <base> (see deploy.sh) and may be opened with or
+  // without the last slash. Offline mode has to cover both.
+  const base = document.querySelector('base');
+  const opts = base ? { scope: new URL(base.href).pathname.replace(/\/$/, '') } : {};
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js', opts).catch(() => {}));
+}

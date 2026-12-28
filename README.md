@@ -1,0 +1,27 @@
+# DSA the fun way
+
+A 3D puzzle game for the phone browser that teaches data structures and algorithms.
+You move penguins and ice blocks around a room, and the matching code writes itself
+on the projector above it, in any of 10 languages.
+
+**Play it: https://elchuzade.com/dsa-the-fun-way**
+
+- Room 1, the sorted corridor: brute force and two pointers
+- Room 2, the jumbled corridor: brute force and a hash map
+
+## Run it locally
+
+There is no build step. Serve the folder and open http://localhost:4173
+
+```bash
+python3 -m http.server 4173
+```
+
+## Where things are
+
+- `js/rooms/` the rooms. `index.js` explains how to add one.
+- `js/engine/` code generation, projector, saving, sound, anonymous usage counts
+- `js/engine3d/` the 3D scene and its objects, built on Three.js (`js/vendor/three`, MIT)
+- `art/` the penguin's Blender file and the script that models it
+- `sw.js` offline support. Raise `VERSION` whenever a file changes.
+- `deploy.sh` puts it online, `LINKING.md` explains how the portfolio shows it

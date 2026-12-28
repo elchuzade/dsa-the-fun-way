@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#2b2a5e">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Code Rooms">
+<meta name="description" content="A puzzle game that teaches data structures and algorithms by moving objects around a room.">
+<title>Code Rooms</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app">
+
+  <section id="home" class="screen">
+    <header class="hero">
+      <div>
+        <h1>Code Rooms</h1>
+        <p>Walk the penguins. The code writes itself.</p>
+      </div>
+      <img id="hero" src="assets/penguin.png" alt="" width="104" height="104">
+    </header>
+    <div id="rooms"></div>
+    <footer>
+      <div class="row">
+        <button id="lang-btn" class="btn small">Language</button>
+        <button id="sound" class="btn small">Sound: off</button>
+      </div>
+      <p>Works offline after the first visit. Add it to your home screen from the browser menu.</p>
+      <p>Visits and button taps are counted anonymously. No names, no ads.</p>
+    </footer>
+  </section>
+
+  <section id="lang" class="screen" hidden>
+    <header>
+      <h1>Pick a language</h1>
+      <p>The projector writes your code in it. You can change it any time from the room list.</p>
+    </header>
+    <div id="lang-list"></div>
+  </section>
+
+  <section id="pick" class="screen" hidden>
+    <header>
+      <p class="kicker" id="pick-kicker"></p>
+      <h1 id="pick-title"></h1>
+      <p>Choose how to open the door.</p>
+    </header>
+    <div id="pick-list"></div>
+    <footer><button id="pick-back" class="btn small">All rooms</button></footer>
+  </section>
+
+  <section id="play" class="screen" hidden>
+    <div id="proj-wrap">
+      <div id="projector" role="button" aria-label="Projector. Tap to enlarge the code.">
+        <div class="p-head">
+          <span class="p-title"></span>
+          <span class="p-fold">folded into a loop</span>
+          <span class="p-zoom">tap to enlarge</span>
+        </div>
+        <div class="p-ctx"></div>
+        <div class="p-code"></div>
+      </div>
+    </div>
+    <div id="room"></div>
+    <div id="bigo" aria-label="Complexity of this approach">
+      <span>time <b id="bigo-time"></b></span>
+      <span>space <b id="bigo-space"></b></span>
+    </div>
+    <div id="hint" aria-live="polite"></div>
+    <nav id="bar">
+      <button id="go-home" class="btn small" aria-label="Homepage: all rooms">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11 12 4l9 7M5.5 9.5V20h13V9.5M10 20v-6h4v6"/></svg>
+      </button>
+      <button id="back" class="btn small" aria-label="Back to the approaches for this room">Back</button>
+      <button id="restart" class="btn small">Restart</button>
+      <span id="counter"></span>
+      <button id="undo" class="btn undo">Undo</button>
+    </nav>
+    <div id="result" hidden></div>
+  </section>
+
+</div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

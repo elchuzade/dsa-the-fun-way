@@ -1,0 +1,159 @@
+// Room 2: the jumbled corridor. Two sum with a hash map.
+// Pure logic: no DOM here, so it can be replayed, undone and tested.
+
+import { markRun } from '../../engine/codegen.js';
+import { applyPair, bruteCode, bruteHint, bruteSummary } from '../shared/brute.js';
+
+export const NUMS = [12, 1, 20, 9, 16, 5, 3];
+export const TARGET = 14;
+export const SLOTS = 20;          // cubbyholes on the wall, one per possible number
+const N = NUMS.length;
+
+export const meta = { fn: ['two', 'sum'], inputs: { nums: NUMS, target: TARGET } };
+
+// The ways to solve this room. `lines` is the length of the finished code.
+export const modes = [
+  { id: 'brute', title: 'Brute force', blurb: 'Test every pair of blocks in order, one pair at a time.',
+    time: 'O(n²)', space: 'O(1)', lines: 4, braces: 3, room: 250 },
+  { id: 'hash', title: 'Hash map', blurb: 'One walk down the belt, with a wall that remembers.',
+    time: 'O(n)', space: 'O(n)', lines: 6, braces: 2, room: 410 },
+];
+
+export function initial(mode) {
+  return {
+    mode,
+    brute: [],          // pairs tested by hand (brute force only)
+    open: false,        // the wall is lit: seen = {}
+    i: 0,               // the block at the front of the belt
+    partner: null,      // target - nums[i], once worked out for this block
+    partnerEver: false,
+    seen: {},           // number -> index
+    first: [],          // what happened at the very first block, in order
+    solved: false, found: null, done: false, last: null,
+  };
+}
+
+export const solved = s => s.solved;
+const touched = s => s.i + (s.partner !== null || s.solved ? 1 : 0);
+export const counter = s => (s.mode === 'brute'
+  ? { label: 'checks', value: s.brute.length }
+  : { label: 'blocks', value: Math.min(touched(s), N) });
+
+export function apply(prev, a) {
+  if (prev.solved) return { reject: null };
+  if ((a.t === 'pair') !== (prev.mode === 'brute')) return { reject: null };
+  const s = structuredClone(prev);
+  let fx = {};
+
+  switch (a.t) {
+    case 'pair': {
+      const r = applyPair(s, a, NUMS, TARGET);
+      if (!r.fx) return r;
+      fx = r.fx;
+      break;
+    }
+    case 'open': {
+      if (s.open) return { reject: null };
+      s.open = true;
+      if (s.i === 0) s.first.push('open');
+      break;
+    }
+    case 'partner': {
+      if (s.i >= N) return { reject: 'The belt is empty.' };
+      if (s.partner !== null) return { reject: null };
+      s.partner = TARGET - NUMS[s.i];
+      s.partnerEver = true;
+      if (s.i === 0) s.first.push('partner');
+      fx.partner = true;
+      break;
+    }
+    case 'store': {
+      if (s.i >= N) return { reject: 'The belt is empty.' };
+      if (!s.open) { s.open = true; if (s.i === 0) s.first.push('open'); }
+      s.seen[NUMS[s.i]] = s.i;
+      if (s.i === 0) s.first.push('store');
+      s.i++;
+      s.partner = null;
+      if (s.i >= N) s.done = true;
+      fx.store = true;
+      break;
+    }
+    case 'match': {
+      const p = s.partner;
+      if (p === null) return { reject: null };
+      if (!s.open) return { reject: 'The wall is still dark. Tap it to open it.' };
+      if (!(p in s.seen)) {
+        return {
+          reject: p >= 1 && p <= SLOTS
+            ? `Cubby ${p} is empty. No ${p} has come by yet.`
+            : `There is no cubby for ${p}, so nothing can pair with this block.`,
+        };
+      }
+      s.solved = true;
+      s.found = [s.seen[p], s.i];
+      break;
+    }
+    default:
+      return { reject: null };
+  }
+  s.last = a;
+  return { state: s, fx };
+}
+
+// Language-neutral: js/engine/codegen.js writes it out in the chosen language.
+export function code(s) {
+  if (s.mode === 'brute') return bruteCode(s, N);
+  const seen = { k: 'seen', op: 'decl', name: 'seen', type: 'map' };
+  const tree = [];
+  const n = touched(s);
+
+  if (n <= 1) {
+    // Only the first block so far: a straight line of code about nums[0].
+    for (const e of s.first) {
+      if (e === 'open') tree.push(seen);
+      if (e === 'partner') tree.push({ k: 'p', op: 'decl', name: 'partner', e: ['-', 'target', ['at', 0]] });
+      if (e === 'store') tree.push({ k: 'st', op: 'mapset', key: ['at', 0], val: 0 });
+    }
+  } else {
+    // The second block repeats the first: fold into a loop over the belt.
+    const body = [];
+    if (s.partnerEver) body.push({ k: 'p', op: 'decl', name: 'partner', e: ['-', 'target', 'num'] });
+    if (s.solved) {
+      body.push({
+        k: 'found', op: 'if',
+        branches: [{ k: 'if', cond: ['has', 'partner'], body: [{ k: 'ret', op: 'ret', a: ['get', 'partner'], b: 'i' }] }],
+      });
+    }
+    if (s.i > 0) body.push({ k: 'st', op: 'mapset', key: 'num', val: 'i' });
+    tree.push(seen, { k: 'for', op: 'enum', body, badge: '×' + Math.min(n, N) });
+  }
+
+  const run = { open: ['seen'], partner: ['p'], store: ['st'], match: ['if', 'ret'] }[s.last?.t] || [];
+  return markRun(tree, new Set(run));
+}
+
+export function hint(s) {
+  if (s.solved) return '';
+  if (s.mode === 'brute') return bruteHint(s, TARGET);
+  if (s.done) return 'The belt is empty and the door is still shut. Undo: one block had its partner waiting on the wall.';
+  const num = NUMS[s.i];
+  if (s.partner === null) {
+    return s.i === 0
+      ? `The blocks are jumbled, so the wall keeps track. Tap the crate: what does the lit block need to reach ${TARGET}?`
+      : 'Tap the crate for the next block.';
+  }
+  const p = s.partner;
+  if (s.i === 0) return `${num} needs ${p}. No ${p} on the wall yet, so drag the block into the wall to remember it.`;
+  return `${num} needs ${p}. Is it on the wall?`;
+}
+
+export function summary(s) {
+  if (s.mode === 'brute') return bruteSummary(s, NUMS);
+  return {
+    title: 'The door is open',
+    lines: [
+      `One walk down the belt: ${s.i + 1} blocks.`,
+      'Each block asks the wall one question and gets the answer straight away, so nothing is ever compared twice.',
+    ],
+  };
+}

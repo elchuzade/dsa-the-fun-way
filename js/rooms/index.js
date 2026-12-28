@@ -1,0 +1,40 @@
+// The list of rooms, in play order.
+//
+// To add a room, create js/rooms/<name>/logic.js and view.js and add an entry here.
+//
+// logic.js (pure, no DOM) exports:
+//   meta            { fn: ['two', 'sum'], inputs: { nums, target } }
+//   modes           [{ id, title, blurb, time, space, lines, braces, room }]
+//                   the approaches the player can pick, with their complexity
+//   initial(mode)   starting state (plain JSON) for that approach
+//   apply(state, action) -> { state, fx } if accepted, { reject: 'why' } if not
+//   code(state)     -> the program so far as language-neutral nodes
+//                      (see js/engine/codegen.js, which writes it in any language)
+//   hint(state)     -> one line of guidance
+//   state.warn      optional: truthy when the last move went the wrong way; lights up Undo
+//   counter(state)  -> { label, value }
+//   solved(state)   -> boolean
+//   summary(state)  -> { title, lines }
+//
+// view.js exports async mount(host, api, mode) -> { render(state, fx), destroy() }
+// The view builds the room from js/engine3d and is loaded when a room is opened.
+//   api.act(action) -> true if accepted;  api.say(text) shows a message
+//
+// The engine keeps the list of accepted actions. Undo, save and resume all
+// work by replaying that list through apply(), so rooms get them for free.
+// Shared objects (block, penguin, crate, door) live in js/engine3d/actors.js.
+// Brute force (testing pairs by hand) is in js/rooms/shared and can be reused
+// by any room with a row of blocks.
+
+import * as sortedLogic from './sorted/logic.js';
+import * as jumbledLogic from './jumbled/logic.js';
+
+export const rooms = [
+  { id: 'sorted', title: 'The sorted corridor', teaches: 'Two pointers', ...sortedLogic, view: () => import('./sorted/view.js') },
+  { id: 'jumbled', title: 'The jumbled corridor', teaches: 'Hash map', ...jumbledLogic, view: () => import('./jumbled/view.js') },
+];
+
+export const upcoming = [
+  { title: 'The cube shelf', teaches: 'Sorting by swapping' },
+  { title: 'The plate stack', teaches: 'Stacks' },
+];
