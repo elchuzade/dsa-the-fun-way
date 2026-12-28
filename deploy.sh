@@ -21,7 +21,9 @@ cat > $OUT/vercel.json <<JSON
   "redirects": [{ "source": "/", "destination": "$AT", "permanent": false }],
   "rewrites": [
     { "source": "$AT/:room([A-Za-z-]+)", "destination": "$AT/index.html" },
-    { "source": "$AT/:room([A-Za-z-]+)/:approach([A-Za-z-]+)", "destination": "$AT/index.html" }
+    { "source": "$AT/:room([A-Za-z-]+)/", "destination": "$AT/index.html" },
+    { "source": "$AT/:room([A-Za-z-]+)/:approach([A-Za-z-]+)", "destination": "$AT/index.html" },
+    { "source": "$AT/:room([A-Za-z-]+)/:approach([A-Za-z-]+)/", "destination": "$AT/index.html" }
   ],
   "headers": [{ "source": "$AT/sw.js", "headers": [{ "key": "Service-Worker-Allowed", "value": "$AT" }] }]
 }
