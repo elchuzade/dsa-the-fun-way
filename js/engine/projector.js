@@ -92,6 +92,7 @@ export function createProjector(root) {
           const on = lit.includes(k);
           d.classList.toggle('lit', on);
           d.classList.remove('run');
+          if (lit.length && !on) d.classList.remove('hot');   // only the acted-out lines stand out
           if (on) first ??= d;
         }
         if (!notes[k]) continue;

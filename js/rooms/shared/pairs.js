@@ -81,7 +81,7 @@ export async function mountPairs(host, api, { nums, target }) {
   stage.onTick(() => { if (turning && !pi.moving() && !pj.moving()) { turning = false; beat([], true); } });
   const cheer = () => { pi.cheering = pj.cheering = 2.6; };
 
-  // There is only ever one next pair, so a tap on either penguin or on the dashed
+  // There is only ever one next pair, so a tap on penguin j or on the dashed
   // block is enough. A tap while j is still busy counts: it goes as soon as he is ready.
   let queued = false;
   const ready = () => !busy && !pj.sliding();
@@ -109,10 +109,15 @@ export async function mountPairs(host, api, { nums, target }) {
     onEnd: () => { pj.held = false; },
     back: () => settle(true),
   });
-  stage.grab({
-    centre: pi.middle, radius: 38, onTap: go,
-    onBlocked: () => { if (!s.solved) api.say('This penguin marks block i. It steps along by itself when a row is finished.'); },
-  });
+  // Penguin i is the outer loop: it has to wait until j has finished the row.
+  const wait = () => {
+    if (s.solved) return;
+    const left = n - 1 - Math.max(at.i, at.j);
+    api.say(left > 0 && !turning
+      ? `The orange penguin i can't move yet. The green penguin j has to finish its loop first: ${left} ${left === 1 ? 'block' : 'blocks'} to go.`
+      : 'The green penguin j has finished its loop, so the orange penguin i steps on by itself.');
+  };
+  stage.grab({ centre: pi.middle, radius: 38, onTap: wait, onBlocked: wait });
   row.blocks.forEach((_, k) => stage.grab({
     centre: () => row.spot(k).add(V(0, .45, .4)), radius: 24,
     onTap: () => { const next = nextPair(s, n); if (!s.solved && next && next[1] === k) go(); },
