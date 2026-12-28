@@ -21,6 +21,7 @@ export function createProjector(root) {
   const code = root.querySelector('.p-code');
   const chip = root.querySelector('.p-fold');
   let prev = new Map();
+  let shown = new Map();    // live comments on screen: line key -> text
   let chipTimer = 0;
   let mark = '#';           // the language's comment marker
 
@@ -30,6 +31,7 @@ export function createProjector(root) {
     // { title, ctx: [lines], comment }
     reset(meta) {
       prev = new Map();
+      shown = new Map();
       mark = meta.comment;
       title.textContent = meta.title;
       ctx.textContent = meta.ctx.join('\n');
@@ -50,7 +52,6 @@ export function createProjector(root) {
         d.dataset.k = l.k;
         d.innerHTML = highlight(l.t, mark) || ' ';
         if (l.dim) d.classList.add('dim');
-        if (l.badge) d.append(h('span', 'badge', l.badge));
         const changed = l.t !== '' && prev.get(l.k) !== l.t;
         if (!silent && changed) {
           d.classList.add('hot');
@@ -64,15 +65,47 @@ export function createProjector(root) {
       }
       prev = new Map(lines.map(l => [l.k, l.t]));
       // Wordier languages have longer lines: shrink the type a little so they fit.
-      const longest = Math.max(0, ...lines.map(l => l.t.length));
+      // Loops leave room for a live comment.
+      const longest = Math.max(0, ...lines.map(l => l.t.length + (l.loop ? mark.length + (/^\s*while/.test(l.t) ? 23 : 8) : 0)));
       const fit = (code.clientWidth - 22) / (longest * 0.605);
-      code.style.setProperty('--fit', Math.max(10.5, Math.min(13, fit)) + 'px');
+      code.style.setProperty('--fit', Math.max(8.9, Math.min(13, fit)) + 'px');
       if (focus) focus.scrollIntoView({ block: 'nearest' });
       if (folded) {
         chip.classList.add('show');
         clearTimeout(chipTimer);
         chipTimer = setTimeout(() => chip.classList.remove('show'), 2600);
       }
+    },
+
+    // Repaint only if the code itself changed.
+    update(lines) {
+      if (lines.length !== prev.size || lines.some(l => prev.get(l.k) !== l.t)) this.paint(lines);
+    },
+
+    // The lines being acted out right now, and the live values behind the loops.
+    mark({ lit, notes = {} }, { silent = false } = {}) {
+      let first = null;
+      const now = new Map();
+      for (const d of code.children) {
+        const k = d.dataset.k;
+        if (lit) {
+          const on = lit.includes(k);
+          d.classList.toggle('lit', on);
+          d.classList.remove('run');
+          if (on) first ??= d;
+        }
+        if (!notes[k]) continue;
+        const el = d.querySelector('.note') || d.appendChild(h('span', 'note'));
+        el.textContent = `  ${mark} ${notes[k]}`;
+        now.set(k, notes[k]);
+        if (!silent && shown.has(k) && shown.get(k) !== notes[k]) {
+          el.classList.remove('up');
+          void el.offsetWidth;            // restart the little bump
+          el.classList.add('up');
+        }
+      }
+      shown = now;
+      if (first) first.scrollIntoView({ block: 'nearest' });
     },
 
     // Point at a line the player's move contradicts.

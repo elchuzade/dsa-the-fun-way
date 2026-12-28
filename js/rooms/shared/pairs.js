@@ -4,18 +4,17 @@
 import { openStage, V } from '../../engine3d/stage.js';
 import { makeFloe, makeDoor, makePenguin, RING } from '../../engine3d/actors.js';
 import { makeRow } from '../../engine3d/row.js';
-import { nextPair } from './brute.js';
+import { nextPair, LINES } from './brute.js';
 
 export async function mountPairs(host, api, { nums, target }) {
   const stage = await openStage(host);
-  let s = null, busy = false, timers = [], hover = -1, testing = null;
+  let s = null, busy = false, timers = [], hover = -1, testing = null, turning = false;
   const n = nums.length, at = { i: -1, j: -1 };
 
   makeFloe(stage, 5.6);
   const door = stage.add(makeDoor(stage, target));
   door.position.z = -2.2;
   const row = makeRow(stage, nums);
-  row.belt.set(false, false);
   const pi = makePenguin(stage, 'i', 'right'), pj = makePenguin(stage, 'j', 'left');
   stage.add(pi.object, pj.object);
   stage.frame([...row.bounds, [0, 2.95, -2.2], [0, 0, 2]], 27);
@@ -55,15 +54,31 @@ export async function mountPairs(host, api, { nums, target }) {
         if (k < next[0]) look.dim = .34;
       }
       b.setLook(look);
-      row.label(k, next && k === next[0] ? `i=${k}` : next && k === next[1] ? `j=${k}` : k, !!next && (k === next[0] || k === next[1]));
+      const on = k === at.i ? `i=${k}` : k === at.j ? `j=${k}` : !testing && next && k === next[1] ? 'next' : null;
+      row.label(k, on ?? k, on !== null);
     });
+  }
+
+  // Light up the lines the penguins are acting out, and count in their comments.
+  // Before its first step along a row, j has no value yet.
+  function beat(lit, after = false) {
+    const j = at.j === at.i ? '–' : at.j;
+    api.beat({ after, lit, notes: { 'b.fori': `i = ${at.i}`, 'b.forj': `j = ${j}`, 'b.forj2': `j = ${j}` } });
   }
 
   function clear() {
     timers.forEach(clearTimeout);
-    timers = []; busy = false; testing = null;
+    timers = []; busy = false; testing = null; turning = false;
   }
-  const settle = animate => { const w = where(); put(w.i, w.j, animate); paint(); };
+  const settle = animate => {
+    const w = where();
+    const row = animate && w.i > at.i && at.i >= 0;       // i steps on, j goes back: the outer loop
+    put(w.i, w.j, animate); paint();
+    turning = row;
+    beat(row ? LINES.outer : s.solved ? [...LINES.test, ...LINES.hit] : [], true);
+  };
+  // The outer loop stays lit until both penguins are where they should be.
+  stage.onTick(() => { if (turning && !pi.moving() && !pj.moving()) { turning = false; beat([], true); } });
   const cheer = () => { pi.cheering = pj.cheering = 2.6; };
 
   // There is only ever one next pair, so a tap on either penguin or on the dashed
@@ -119,12 +134,14 @@ export async function mountPairs(host, api, { nums, target }) {
       busy = true; testing = [i, j];
       put(i, j, true);
       paint();
+      beat(LINES.inner);
       mid = V(Math.max(-2.2, Math.min(2.2, (row.x(i) + row.x(j)) / 2)), 2.75, 0);
       bubble.className = 'l3 bubble3';
       bubble.textContent = `${nums[i]} + ${nums[j]} = …`;
       timers.push(setTimeout(() => {
         bubble.textContent = `${nums[i]} + ${nums[j]} = ${sum}`;
         bubble.classList.add(hit ? 'yes' : 'no');
+        beat(hit ? [...LINES.test, ...LINES.hit] : LINES.test);
       }, 550));
       timers.push(setTimeout(() => {
         clear(); settle(true);

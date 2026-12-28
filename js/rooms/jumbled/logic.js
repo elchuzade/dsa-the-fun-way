@@ -15,7 +15,7 @@ export const meta = { fn: ['two', 'sum'], inputs: { nums: NUMS, target: TARGET }
 export const modes = [
   { id: 'brute', title: 'Brute force', blurb: 'Test every pair of blocks in order, one pair at a time.',
     time: 'O(n²)', space: 'O(1)', lines: 4, braces: 3, room: 250 },
-  { id: 'hash', title: 'Hash map', blurb: 'One walk down the belt, with a wall that remembers.',
+  { id: 'hash', title: 'Hash map', blurb: 'One walk down the row, with a wall that remembers.',
     time: 'O(n)', space: 'O(n)', lines: 6, braces: 2, room: 410 },
 ];
 
@@ -24,7 +24,7 @@ export function initial(mode) {
     mode,
     brute: [],          // pairs tested by hand (brute force only)
     open: false,        // the wall is lit: seen = {}
-    i: 0,               // the block at the front of the belt
+    i: 0,               // the block the penguin stands on
     partner: null,      // target - nums[i], once worked out for this block
     partnerEver: false,
     seen: {},           // number -> index
@@ -59,7 +59,7 @@ export function apply(prev, a) {
       break;
     }
     case 'partner': {
-      if (s.i >= N) return { reject: 'The belt is empty.' };
+      if (s.i >= N) return { reject: 'There are no blocks left.' };
       if (s.partner !== null) return { reject: null };
       s.partner = TARGET - NUMS[s.i];
       s.partnerEver = true;
@@ -68,7 +68,7 @@ export function apply(prev, a) {
       break;
     }
     case 'store': {
-      if (s.i >= N) return { reject: 'The belt is empty.' };
+      if (s.i >= N) return { reject: 'There are no blocks left.' };
       if (!s.open) { s.open = true; if (s.i === 0) s.first.push('open'); }
       s.seen[NUMS[s.i]] = s.i;
       if (s.i === 0) s.first.push('store');
@@ -101,11 +101,12 @@ export function apply(prev, a) {
 }
 
 // Language-neutral: js/engine/codegen.js writes it out in the chosen language.
-export function code(s) {
-  if (s.mode === 'brute') return bruteCode(s, N);
+// beat.after: the penguin is stepping on to the next block, so the loop comes round.
+export function code(s, beat = {}) {
+  if (s.mode === 'brute') return bruteCode(s, N, beat.after);
   const seen = { k: 'seen', op: 'decl', name: 'seen', type: 'map' };
   const tree = [];
-  const n = touched(s);
+  const n = touched(s) + (beat.after && s.i > 0 && s.partner === null ? 1 : 0);
 
   if (n <= 1) {
     // Only the first block so far: a straight line of code about nums[0].
@@ -115,7 +116,7 @@ export function code(s) {
       if (e === 'store') tree.push({ k: 'st', op: 'mapset', key: ['at', 0], val: 0 });
     }
   } else {
-    // The second block repeats the first: fold into a loop over the belt.
+    // The second block repeats the first: fold into a loop over the row.
     const body = [];
     if (s.partnerEver) body.push({ k: 'p', op: 'decl', name: 'partner', e: ['-', 'target', 'num'] });
     if (s.solved) {
@@ -125,7 +126,7 @@ export function code(s) {
       });
     }
     if (s.i > 0) body.push({ k: 'st', op: 'mapset', key: 'num', val: 'i' });
-    tree.push(seen, { k: 'for', op: 'enum', body, badge: '×' + Math.min(n, N) });
+    tree.push(seen, { k: 'for', op: 'enum', body });
   }
 
   const run = { open: ['seen'], partner: ['p'], store: ['st'], match: ['if', 'ret'] }[s.last?.t] || [];
@@ -135,7 +136,7 @@ export function code(s) {
 export function hint(s) {
   if (s.solved) return '';
   if (s.mode === 'brute') return bruteHint(s, TARGET);
-  if (s.done) return 'The belt is empty and the door is still shut. Undo: one block had its partner waiting on the wall.';
+  if (s.done) return 'No blocks are left and the door is still shut. Undo: one block had its partner waiting on the wall.';
   const num = NUMS[s.i];
   if (s.partner === null) {
     return s.i === 0
@@ -152,7 +153,7 @@ export function summary(s) {
   return {
     title: 'The door is open',
     lines: [
-      `One walk down the belt: ${s.i + 1} blocks.`,
+      `One walk down the row: ${s.i + 1} blocks.`,
       'Each block asks the wall one question and gets the answer straight away, so nothing is ever compared twice.',
     ],
   };

@@ -129,7 +129,7 @@ function penguinCode(s) {
     }
     // One pass is a straight line of code. A second pass repeats it: fold into a loop.
     if (s.weighs >= 2) {
-      tree.push({ k: 'r.while', op: 'while', cond: ['<', 'left', 'right'], body, badge: '×' + s.weighs });
+      tree.push({ k: 'r.while', op: 'while', cond: ['<', 'left', 'right'], body });
     } else {
       tree.push(...body);
     }
@@ -147,7 +147,7 @@ function penguinCode(s) {
   return markRun(tree, run);
 }
 
-export const code = s => (s.mode === 'brute' ? bruteCode(s, N) : penguinCode(s));
+export const code = (s, beat = {}) => (s.mode === 'brute' ? bruteCode(s, N, beat.after) : penguinCode(s));
 
 // ---- words ---------------------------------------------------------------
 

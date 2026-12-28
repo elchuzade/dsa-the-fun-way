@@ -1,6 +1,6 @@
 // The objects rooms are built from. Each one means the same thing in every room:
 //   ice block = array element, penguin = pointer, crate = variable,
-//   door = the goal, cubby wall = hash map, belt = loop.
+//   door = the goal, cubby wall = hash map.
 
 import { T, V, canvasTexture, dice, penguinModel } from './stage.js';
 import { RoundedBoxGeometry } from '../vendor/three/RoundedBoxGeometry.js';
@@ -161,6 +161,7 @@ export function makePenguin(stage, name, tone) {
     });
   };
   p.sliding = () => trip;
+  p.moving = () => trip || air > 0;
   p.jump = () => { if (!trip) p.hopTo(o.position.clone().setY(p.floor ?? o.position.y), { ms: 380, hop: .45 }); };
   p.place = pos => { stage.tweens.delete(o); o.position.copy(pos); air = wantBelly = belly = wantYaw = yaw = 0; trip = false; };
   p.top = () => o.position.clone().add(V(side, 1.42 * SIZE * (1 - belly * .5) + .16 + m.position.y * (1 - belly), 0));
@@ -330,28 +331,6 @@ export function makeDoor(stage, target) {
     o.position.x = Math.sin(t * 22) * .12 * (1 - t);
     leafMat.color.set(t < 1 ? '#ff8a9b' : '#6fa8de');
   });
-  return o;
-}
-
-// ---- belt: the loop, a striped strip of ice ------------------------------------------
-
-export function makeBelt(stage, width) {
-  const map = canvasTexture(64, 32, (g, w, h) => {
-    g.fillStyle = '#4f79b8'; g.fillRect(0, 0, w, h);
-    g.fillStyle = '#e6f3ff'; g.beginPath(); g.moveTo(8, h); g.lineTo(28, 0); g.lineTo(60, 0); g.lineTo(40, h); g.fill();
-  });
-  map.wrapS = T.RepeatWrapping;
-  map.repeat.set(width / .5, 1);
-  const mat = new T.MeshStandardMaterial({ map, roughness: .5, transparent: true });
-  const o = mesh(new RoundedBoxGeometry(width, .1, .24, 2, .04), mat, 0, .03, 0);
-  o.castShadow = false;
-  let speed = 0;
-  o.set = (built, on, bad) => {
-    mat.opacity = built ? 1 : .22;
-    mat.color.set(bad ? '#ff6a80' : '#ffffff');
-    speed = on ? .9 : 0;
-  };
-  stage.onTick(dt => { map.offset.x -= speed * dt; });
   return o;
 }
 

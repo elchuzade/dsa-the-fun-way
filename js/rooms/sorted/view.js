@@ -12,7 +12,7 @@ export async function mount(host, api, mode) {
   if (mode === 'brute') return mountPairs(host, api, { nums: NUMS, target: TARGET });
 
   const stage = await openStage(host);
-  let s = null, timer = 0, dragging = null, hover = -1;
+  let s = null, timer = 0, landing = false, dragging = null, hover = -1;
 
   makeFloe(stage, 5.6);
   const door = stage.add(makeDoor(stage, TARGET));
@@ -39,6 +39,11 @@ export async function mount(host, api, mode) {
       if (!animate) b.place(to); else if (b.object.position.distanceTo(to) > .02) b.travel(to);
     }
   }
+
+  const beat = lit => api.beat({ lit, notes: { 'r.while': `left = ${s.left}, right = ${s.right}` } });
+  stage.onTick(() => {
+    if (landing && !bots.left.moving() && !bots.right.moving()) { landing = false; beat(['r.while']); }
+  });
 
   function paint() {
     row.blocks.forEach((b, i) => {
@@ -97,8 +102,13 @@ export async function mount(host, api, mode) {
       door.setOpen(s.solved, !first);
       if (s.solved && !first) timer = setTimeout(() => { bots.left.cheering = bots.right.cheering = 2.6; }, 350);
       if (s.met && fx.step) door.deny();
-      const looping = s.weighs >= 2;
-      row.belt.set(looping, looping && !s.met && !s.solved, s.met);
+
+      // While a penguin steps, its own lines are lit; when it lands, the loop comes round.
+      const a = s.last;
+      landing = !!fx.step;
+      if (fx.step) beat(['r.if.' + a.cond, 'r.do.' + a.cond]);
+      else if (fx.weigh) beat(s.solved ? ['r.total', 'r.if.==', 'r.do.=='] : ['r.while', 'r.total']);
+      else beat();
 
       crate.ready = awake && !has && !s.met && !s.solved;
       crate.set(s.total, fx.weigh);

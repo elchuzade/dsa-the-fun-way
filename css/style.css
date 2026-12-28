@@ -201,10 +201,11 @@ button { font: inherit; color: inherit; }
 .ln.hot { background: rgba(255, 200, 87, .18); border-left-color: var(--amber); animation: lit .7s; }
 .ln.run { background: rgba(53, 208, 186, .12); border-left-color: var(--teal); }
 .ln.deny { background: rgba(255, 96, 120, .3); border-left-color: var(--bad); animation: nudge .3s 2; }
-.ln .badge {
-  margin-left: 10px; padding: 0 6px; border-radius: 8px;
-  background: #232a52; color: var(--dim); font-size: 11px;
-}
+.ln.lit { background: rgba(255, 200, 87, .24); border-left-color: var(--amber); }
+.ln .note { display: inline-block; color: #8fa0d8; }
+.ln.lit .note { color: var(--amber); font-weight: 700; }
+.ln .note.up { animation: noteup .45s; }
+@keyframes noteup { 0% { transform: translateY(8px); opacity: 0; } 60% { transform: translateY(-2px); } }
 
 #projector.big {
   position: fixed; inset: 0; z-index: 50; height: auto;

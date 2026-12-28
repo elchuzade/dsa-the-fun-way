@@ -8,7 +8,7 @@
 //                   the approaches the player can pick, with their complexity
 //   initial(mode)   starting state (plain JSON) for that approach
 //   apply(state, action) -> { state, fx } if accepted, { reject: 'why' } if not
-//   code(state)     -> the program so far as language-neutral nodes
+//   code(state, beat) -> the program so far as language-neutral nodes
 //                      (see js/engine/codegen.js, which writes it in any language)
 //   hint(state)     -> one line of guidance
 //   state.warn      optional: truthy when the last move went the wrong way; lights up Undo
@@ -19,6 +19,8 @@
 // view.js exports async mount(host, api, mode) -> { render(state, fx), destroy() }
 // The view builds the room from js/engine3d and is loaded when a room is opened.
 //   api.act(action) -> true if accepted;  api.say(text) shows a message
+//   api.beat({ lit, notes, after }) lights the lines being acted out and writes
+//   live values behind loops ('# i = 1'); after = the move is over, stepping on
 //
 // The engine keeps the list of accepted actions. Undo, save and resume all
 // work by replaying that list through apply(), so rooms get them for free.

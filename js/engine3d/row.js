@@ -1,7 +1,7 @@
-// A row of ice blocks with index numbers and a belt: the array, in 3D.
+// A row of ice blocks with index numbers: the array, in 3D.
 
 import { V } from './stage.js';
-import { makeBlock, makeBelt, BLOCK, GAP } from './actors.js';
+import { makeBlock, BLOCK, GAP } from './actors.js';
 
 export function makeRow(stage, nums) {
   const n = nums.length;
@@ -17,11 +17,8 @@ export function makeRow(stage, nums) {
     el.textContent = i;
     return el;
   });
-  const belt = makeBelt(stage, n * GAP);
-  belt.position.z = BLOCK / 2 + .5;
-  stage.add(belt);
   return {
-    x, blocks, belt,
+    x, blocks,
     spot: i => V(x(i), 0, 0),                        // where block i stands
     on: (i, dx = 0) => V(x(i) + dx, BLOCK, 0),       // standing on top of block i
     label: (i, text, lit) => { idx[i].textContent = text; idx[i].classList.toggle('lit', lit); },

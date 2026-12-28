@@ -12,7 +12,7 @@ export async function mount(host, api, mode) {
   if (mode === 'brute') return mountPairs(host, api, { nums: NUMS, target: TARGET });
 
   const stage = await openStage(host);
-  let s = null, timer = 0, dest = false;
+  let s = null, timer = 0, step = 0, looping = false, dest = false;
 
   makeFloe(stage, 7.4);
   const door = stage.add(makeDoor(stage, TARGET));
@@ -40,6 +40,9 @@ export async function mount(host, api, mode) {
   const overWall = (x, y) => stage.inside(x, y, wall.corners(), 16);
   const here = () => Math.min(s.i, N - 1);
   const ground = () => (s.done ? 0 : BLOCK);
+
+  const beat = (lit, after, i = here()) => api.beat({ lit, after, notes: { for: `i = ${i}` } });
+  stage.onTick(() => { if (looping && !walker.moving()) { looping = false; beat([], true); } });
 
   function paint() {
     row.blocks.forEach((b, i) => {
@@ -106,7 +109,16 @@ export async function mount(host, api, mode) {
       const to = V(row.x(here()), ground(), 0);
       walker.floor = to.y;
       if (first) walker.place(to);
-      else if (walker.object.position.distanceTo(to) > .02) walker.travel(to);
+      else if (walker.object.position.distanceTo(to) > .02 && !fx.store) walker.travel(to);
+      // First the block goes into the wall, then the penguin steps on: the loop comes round.
+      clearTimeout(step);
+      looping = false;
+      const lit = { partner: ['p'], store: ['st'], match: ['if', 'ret'], open: ['seen'] }[s.last?.t];
+      beat(fx.store || fx.partner || s.solved ? lit : undefined, !fx.store, fx.store ? s.i - 1 : here());
+      if (fx.store) step = setTimeout(() => {
+        walker.travel(to);
+        if (!s.done) { looping = true; beat(['for'], true); }
+      }, 420);
       stage.lean = row.x(here()) / 4;
       paint();
 
@@ -114,8 +126,6 @@ export async function mount(host, api, mode) {
       door.setOpen(s.solved, !first);
       if (s.solved && !first) timer = setTimeout(() => { walker.cheering = 2.6; }, 350);
       if (s.done && !s.solved && fx.store) door.deny();
-      const touched = s.i + (s.partner !== null || s.solved ? 1 : 0);
-      row.belt.set(true, touched >= 2 && !s.solved && !s.done, s.done && !s.solved);
 
       const has = s.partner !== null;
       crate.ready = !has && !s.done && !s.solved;
@@ -124,6 +134,6 @@ export async function mount(host, api, mode) {
       sumR.className = 'l3 sum3 r ' + (has && s.partner in s.seen ? 'eq' : 'small');
       sumR.innerHTML = has ? `<small>${s.partner >= 1 && s.partner <= SLOTS ? `cubby ${s.partner}` : 'no cubby'}</small>` : '';
     },
-    destroy() { clearTimeout(timer); stage.close(host); },
+    destroy() { clearTimeout(timer); clearTimeout(step); stage.close(host); },
   };
 }

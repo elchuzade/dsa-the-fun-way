@@ -43,29 +43,33 @@ const check = (k, a, b) => ({
 });
 
 // The first tests are single checks; the repeats fold into a loop, then a loop of loops.
-export function bruteCode(s, n) {
+// after: the test is over and the penguins are moving on. When a row has just
+// ended, that is the moment the outer loop steps.
+export function bruteCode(s, n, after = false) {
   const k = s.brute.length;
   if (!k) return [];
   const [li, lj] = s.brute[k - 1];
+  const rowDone = after && !s.solved && lj === n - 1;
   let tree, last;
-  if (k === 1) {
-    tree = [check(last = 'b.0', 0, 1)];
-  } else if (li === 0) {
-    tree = [{ k: 'b.forj', op: 'for', v: 'j', from: 1, badge: '×' + k, body: [check(last = 'b.in', 0, 'j')] }];
-  } else if (li === 1 && lj === 2) {
-    tree = [
-      { k: 'b.forj', op: 'for', v: 'j', from: 1, badge: '×' + (n - 1), body: [check('b.in', 0, 'j')] },
-      check(last = 'b.next', 1, 2),
-    ];
-  } else {
+  if (li > 0 || rowDone) {
     tree = [{
-      k: 'b.fori', op: 'for', v: 'i', from: 0, badge: '×' + k,
+      k: 'b.fori', op: 'for', v: 'i', from: 0,
       body: [{ k: 'b.forj2', op: 'for', v: 'j', from: ['+', 'i', 1], body: [check(last = 'b.in2', 'i', 'j')] }],
     }];
+  } else if (k === 1) {
+    tree = [check(last = 'b.0', 0, 1)];
+  } else {
+    tree = [{ k: 'b.forj', op: 'for', v: 'j', from: 1, body: [check(last = 'b.in', 0, 'j')] }];
   }
   // Mark the check that just ran.
   return markRun(tree, new Set(s.solved ? [last + '.if', last + '.ret'] : [last + '.if']));
 }
+
+// Line keys for the view, in every form the code above can take.
+export const LINES = {
+  outer: ['b.fori'], inner: ['b.forj', 'b.forj2'],
+  test: ['b.0.if', 'b.in.if', 'b.in2.if'], hit: ['b.0.ret', 'b.in.ret', 'b.in2.ret'],
+};
 
 export function bruteHint(s, target) {
   const k = s.brute.length;

@@ -6,9 +6,9 @@
 //   { k, op: 'mapset', key, val }               seen[key] = val
 //   { k, op: 'inc' | 'dec', name }              step a pointer
 //   { k, op: 'ret', a, b }                      return the pair of indices
-//   { k, op: 'while', cond, body, badge? }
-//   { k, op: 'for', v, from, body, badge? }     v runs from `from` to the end of nums
-//   { k, op: 'enum', body, badge? }             i and num walk along nums together
+//   { k, op: 'while', cond, body }
+//   { k, op: 'for', v, from, body }     v runs from `from` to the end of nums
+//   { k, op: 'enum', body }             i and num walk along nums together
 //   { k, op: 'if', branches: [{ k, cond, body }] }   cond null means else
 // Any node or branch may carry run: true (the last move ran it).
 //
@@ -209,7 +209,7 @@ function emit(nodes, depth, L, out) {
   const pad = '    '.repeat(depth);
   const line = (node, t, extra) => out.push({ k: node.k, t: pad + t, run: node.run, ...extra });
   const block = (node, head) => {
-    line(node, head, { loop: true, badge: node.badge });
+    line(node, head, { loop: true });
     emit(node.body, depth + 1, L, out);
     if (L.close) out.push({ k: node.k + '.end', t: pad + L.close });
   };
@@ -237,7 +237,7 @@ function emit(nodes, depth, L, out) {
   }
 }
 
-// -> [{ k, t, run?, loop?, badge?, dim? }] for the projector.
+// -> [{ k, t, run?, loop?, dim? }] for the projector.
 export function render(tree, L) {
   const out = [];
   emit(tree, 0, L, out);

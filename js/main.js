@@ -80,10 +80,16 @@ const countText = (room, state) => {
   return `${c.value} ${c.label}`;
 };
 
+let rendering = false;
+
 function refresh(opts = {}, fx = {}) {
   const { room, state, view, rec } = cur;
+  cur.beat = null;
+  rendering = true;
   view.render(state, fx);
-  projector.paint(render(room.code(state), lang()), opts);
+  rendering = false;
+  projector.paint(render(room.code(state, cur.beat ?? {}), lang()), opts);
+  if (cur.beat) projector.mark(cur.beat, opts);
   setHint(room.hint(state));
   counterEl.textContent = countText(room, state);
   undoBtn.disabled = rec.history.length === 0;
@@ -96,6 +102,14 @@ const about = () => ({ room: cur.room.id, approach: cur.mode.id, language: lang(
 
 const api = {
   say,
+  // What the room is acting out right now: { lit: [line keys], notes: { key: 'i = 1' }, after }
+  beat(b) {
+    if (!cur) return;
+    cur.beat = b;
+    if (rendering) return;            // refresh() paints it
+    projector.update(render(cur.room.code(cur.state, b), lang()));
+    projector.mark(b);
+  },
   act(action) {
     if (!cur) return false;
     const r = cur.room.apply(cur.state, action);
