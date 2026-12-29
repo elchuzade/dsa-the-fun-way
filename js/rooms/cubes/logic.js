@@ -241,3 +241,9 @@ export function explain(s) {
   };
 }
 export const words = mode => (mode === 'brute' ? { i: 'How many walks are done.' } : {});
+
+// The right next move in the smart approach. Played to the end it gives the full code
+// that a player can then try to write from memory.
+export const next = s => (!s.pivot ? { t: 'pivot' }
+  : s.j === s.hi ? { t: 'place' }
+  : { t: at(s, s.j) < at(s, s.hi) ? 'swap' : 'leave' });

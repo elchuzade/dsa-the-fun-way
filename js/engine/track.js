@@ -4,6 +4,7 @@
 //   dsa_click    a button was pressed
 //   dsa_played   first move of a visit in a room
 //   dsa_solved   a door was opened
+//   dsa_written  a solution was written from memory (with the number of hints)
 //
 // No names, no typed text, no recordings. Events made offline wait in
 // localStorage and are sent when the connection is back.
@@ -43,7 +44,7 @@ if (on) {
   window.addEventListener('pagehide', send);
   document.addEventListener('click', e => {
     const b = e.target.closest?.('button, #projector');
-    if (b) track('dsa_click', { button: b.dataset.track || (b.closest('#projector') ? 'projector' : b.id) || b.textContent.trim().slice(0, 40), screen: document.body.dataset.screen || 'home' });
+    if (b && !b.closest('.keys')) track('dsa_click', { button: b.dataset.track || (b.closest('#projector') ? 'projector' : b.id) || b.textContent.trim().slice(0, 40), screen: document.body.dataset.screen || 'home' });
   }, true);
 }
 

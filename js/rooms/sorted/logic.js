@@ -205,3 +205,10 @@ export function explain(s) {
     'r.do.<': step(s.rules['<']),
   };
 }
+
+// The right next move in the smart approach. Played to the end it gives the full code
+// that a player can then try to write from memory.
+export const next = s => (s.left === null ? { t: 'wake', who: 'left' }
+  : s.right === null ? { t: 'wake', who: 'right' }
+  : s.total === null ? { t: 'weigh' }
+  : { t: 'step', who: s.total > TARGET ? 'right' : 'left' });

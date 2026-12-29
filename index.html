@@ -32,7 +32,7 @@
         <button id="lang-btn" class="btn small">Language</button>
         <button id="sound" class="btn small">Sound: off</button>
       </div>
-      <p>Works offline after the first visit. Add it to your home screen from the browser menu.</p>
+      <p class="phone">Works offline after the first visit. Add it to your home screen from the browser menu.</p>
       <p>Visits and button taps are counted anonymously. No names, no ads.</p>
     </footer>
   </section>
@@ -57,6 +57,36 @@
     </header>
     <div id="pick-list"></div>
     <footer><button id="pick-back" class="btn small">All rooms</button></footer>
+  </section>
+
+  <section id="write" class="screen" hidden>
+    <header>
+      <p class="kicker" id="w-kicker"></p>
+      <h1>Write it from memory</h1>
+      <div class="ask">
+        <h2>Interview question</h2>
+        <p id="w-question"></p>
+      </div>
+    </header>
+    <div class="w-code">
+      <pre class="w-sig"></pre>
+      <div class="w-edit">
+        <div class="w-nums" aria-hidden="true"></div>
+        <textarea wrap="off" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" aria-label="Your code"></textarea>
+      </div>
+      <pre class="w-tail"></pre>
+    </div>
+    <div class="keys" aria-label="Symbols"></div>
+    <div class="w-msg" aria-live="polite"></div>
+    <footer>
+      <button id="w-back" class="btn small">Back</button>
+      <button id="w-replay" class="btn small">Play again</button>
+      <span class="gap"></span>
+      <button id="w-hint" class="btn small">Hint</button>
+      <button id="w-check" class="btn primary">Check</button>
+      <button id="w-again" class="btn small" hidden>Once more</button>
+      <button id="w-next" class="btn primary" hidden>Next room</button>
+    </footer>
   </section>
 
   <section id="play" class="screen" hidden>

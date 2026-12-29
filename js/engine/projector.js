@@ -1,7 +1,8 @@
 // The projector: shows the code the room hands it, and marks what just changed.
 // Tapped, it opens full screen; there every line can be tapped for an explanation.
+// On a computer it has its own column next to the room, so it is always open.
 
-import { h } from './dom.js';
+import { h, desk, wording } from './dom.js';
 
 const esc = t => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
@@ -45,6 +46,11 @@ export function createProjector(root) {
   const reveal = (first, last) => { for (const d of [last, first]) d?.scrollIntoView({ block: 'nearest' }); };
 
   const isBig = () => root.classList.contains('big');
+  const dock = () => {
+    root.classList.toggle('dock', desk.matches);
+    root.classList.toggle('big', desk.matches);
+    pick(null);
+  };
   const rows = () => [...ctx.children, ...code.children];
 
   function open() {
@@ -53,6 +59,7 @@ export function createProjector(root) {
     closeBtn.focus({ preventScroll: true });
   }
   function close() {
+    if (desk.matches) return;
     pick(null);
     root.classList.remove('big');
     code.scrollLeft = 0;
@@ -72,7 +79,7 @@ export function createProjector(root) {
     root.classList.toggle('asking', !!next);
     panel.replaceChildren();
     if (!next) {
-      panel.append(h('p', 'tip', byKey.size ? 'Tap any line to see what it does.' : 'Move something in the room first. Then tap a line here to see what it does.'));
+      panel.append(h('p', 'tip', wording(byKey.size ? 'Tap any line to see what it does.' : 'Move something in the room first. Then tap a line here to see what it does.')));
       return;
     }
     const last = hits[hits.length - 1], depth = d => d.textContent.search(/\S/);
@@ -101,8 +108,13 @@ export function createProjector(root) {
     if (!isBig()) { open(); return; }
     if (e.target.closest('.p-close')) { close(); return; }
     const row = e.target.closest('.ln[data-k]');
-    if (row) pick({ k: row.dataset.k.split('~')[0], v: e.target.closest('.v')?.dataset.v });
+    if (!row) return;
+    const k = row.dataset.k.split('~')[0], v = e.target.closest('.v')?.dataset.v;
+    pick(desk.matches && picked?.k === k && picked.v === v ? null : { k, v });       // again: back to the game
   });
+  const refit = () => { if (root.classList.contains('dock') !== desk.matches) dock(); };
+  window.addEventListener('resize', refit);
+  desk.addEventListener('change', refit);
   root.addEventListener('keydown', e => {
     if (e.key === 'Escape' && isBig()) close();
     else if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('.ln, #projector')) { e.preventDefault(); e.target.click(); }
@@ -129,7 +141,8 @@ export function createProjector(root) {
       }));
       code.innerHTML = '';
       chip.classList.remove('show');
-      root.classList.remove('big', 'asking');
+      root.classList.remove('asking');
+      dock();
     },
 
     // silent: draw without marking anything as new (used when a room is reopened).
@@ -166,7 +179,7 @@ export function createProjector(root) {
       }
       prev = new Map(lines.map(l => [l.k, l.t]));
       byKey = new Map(lines.map(l => [l.k, l]));
-      if (isBig()) pick(picked);
+      if (isBig()) pick(desk.matches ? null : picked);      // next to the room, a move goes first
       // Wordier languages have longer lines: shrink the type a little so they fit.
       // Loops leave room for a live comment.
       const longest = Math.max(0, ...lines.map(l => l.t.length + (l.loop ? mark.length + (l.node?.op === 'while' && !l.t.startsWith(' ') ? 23 : 8) : 0)));

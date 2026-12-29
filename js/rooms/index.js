@@ -22,6 +22,8 @@
 //   counter(state)  -> { label, value }
 //   solved(state)   -> boolean
 //   summary(state)  -> { title, lines }
+//   next(state)     -> the right next action in the smart approach; gives the finished
+//                      code for the "write it from memory" test (engine/writer.js)
 //
 // view.js exports async mount(host, api, mode) -> { render(state, fx), destroy() }
 // The view builds the room from js/engine3d and is loaded when a room is opened.

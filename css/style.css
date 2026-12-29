@@ -318,3 +318,137 @@ button { font: inherit; color: inherit; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01s !important; animation-iteration-count: 1 !important; }
 }
+
+/* ---------- write it from memory ---------- */
+
+.card:disabled { opacity: .55; }
+#result .row { flex-wrap: wrap; }
+#result .row .wide { flex: 1 0 100%; }
+#write {
+  display: flex; flex-direction: column; gap: 10px;
+  padding: max(18px, env(safe-area-inset-top)) 14px max(12px, env(safe-area-inset-bottom));
+  background: linear-gradient(#3b3274, var(--bg) 44%);
+}
+#write h1 { margin: 0; font-size: 24px; letter-spacing: -.4px; }
+#write .kicker { margin: 0 0 2px; color: var(--amber); font-size: 13px; font-weight: 650; }
+#write .ask { margin-top: 10px; padding: 9px 12px; border-left: 3px solid var(--amber); border-radius: 4px 12px 12px 4px; background: #0003; }
+#write .ask h2 { margin: 0 0 2px; font-size: 13px; font-weight: 650; color: var(--amber); }
+#write .ask p { margin: 0; font-size: 14px; line-height: 1.4; }
+.w-code {
+  flex: 1; min-height: 96px; display: flex; flex-direction: column;
+  border-radius: 14px; overflow: hidden; background: var(--screen); border: 1px solid #2a3160;
+  font: 16px/1.5 var(--mono);
+}
+.w-code:focus-within { border-color: var(--amber); }
+.w-code pre { flex: none; margin: 0; padding: 8px 12px; overflow-x: auto; font: 13px/1.5 var(--mono); color: #8b97cc; background: #10152c; scrollbar-width: none; }
+.w-edit { flex: 1; min-height: 0; display: flex; }
+.w-nums { flex: none; width: 34px; padding: 8px 0; overflow: hidden; text-align: right; color: #55608f; font-size: 13px; }
+.w-nums div { height: 24px; line-height: 24px; padding-right: 7px; border-right: 3px solid transparent; }
+.w-nums .ok { color: var(--good); border-color: var(--good); }
+.w-nums .bad { color: #ffd0d7; border-color: var(--bad); background: rgba(255, 96, 120, .3); font-weight: 700; }
+/* 16px: anything smaller makes an iPhone zoom in */
+.w-edit textarea {
+  flex: 1; min-width: 0; margin: 0; padding: 8px 10px; border: 0; outline: 0; resize: none; border-radius: 0;
+  background: none; color: #dbe3ff; caret-color: var(--amber); font: 16px/24px var(--mono); tab-size: 4;
+  white-space: pre; overflow: auto; -webkit-user-select: text; user-select: text;
+}
+.keys { flex: none; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.keys::-webkit-scrollbar { display: none; }
+.keys button { flex: none; min-width: 40px; height: 40px; border: 0; border-radius: 9px; background: var(--floor-2); font: 600 17px var(--mono); touch-action: manipulation; }
+.keys button:active { background: var(--amber); color: #2a2109; }
+.w-msg { flex: none; min-height: 40px; font-size: 14px; color: var(--dim); }
+.w-msg p { margin: 0; }
+.w-msg h2 { margin: 0; font-size: 18px; color: var(--good); }
+.w-msg.bad p:first-child { color: #ffc2cc; font-weight: 650; }
+.w-msg code { display: block; margin-top: 4px; font: 600 14px var(--mono); color: var(--amber); overflow-wrap: anywhere; }
+#write footer { flex: none; display: flex; align-items: center; gap: 8px; }
+#write .gap { flex: 1; }
+
+/* ---------- a computer: wide window and a mouse (same test as in js/engine/dom.js) ---------- */
+
+@media not all and (min-width: 900px) and (min-height: 480px) and (hover: hover) and (pointer: fine) {
+  #write.typing { gap: 7px; padding-top: 10px; }
+  #write.typing header, #write.typing .w-tail { display: none; }
+}
+
+@media (min-width: 900px) and (min-height: 480px) and (hover: hover) and (pointer: fine) {
+  #app { max-width: none; }
+  .phone, .keys { display: none !important; }
+  .btn, .card { cursor: pointer; }
+  .btn:hover:not(:disabled), .card:hover:not(:disabled) { filter: brightness(1.14); }
+  .btn:disabled, .card:disabled { cursor: default; }
+  :focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+
+  /* lists: one centred column of content, cards side by side */
+  #home, #pick, #lang { gap: 28px; padding: clamp(28px, 8vh, 88px) max(40px, calc(50vw - 480px)) 32px; }
+  #home h1 { font-size: 44px; }
+  #pick h1, #lang h1 { font-size: 36px; }
+  #home header p, #pick header > p:last-child, #lang header p { font-size: 17px; }
+  #hero { width: 168px; height: 168px; }
+  #rooms { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .card { padding: 20px; }
+  .card .what b { font-size: 18px; }
+  .card .what small { font-size: 14px; }
+  #lang-list { grid-template-columns: repeat(5, 1fr); }
+  #pick .ask { max-width: 720px; padding: 18px 22px; }
+  #pick header #pick-question { font-size: 20px; }
+  #pick .kicker, #pick .ask h2 { font-size: 15px; }
+  #pick-list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  #pick-list .card { flex-wrap: wrap; align-content: flex-start; }
+  #pick-list .card .what { flex: 1 0 100%; }
+  #pick-list .card .status { order: -1; margin-left: auto; }
+  #pick-list .card .n { order: -2; }
+  #pick footer { margin-top: 0; }
+
+  /* the code on the left, the room on the right */
+  #play { grid-template-columns: clamp(380px, 40%, 640px) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto auto auto; }
+  #proj-wrap { grid-area: 1 / 1 / 5 / 2; height: auto; min-height: 0; }
+  #room { grid-area: 1 / 2; }
+  #bigo { grid-area: 2 / 2; padding-top: 10px; font-size: 14px; }
+  #bigo b { font-size: 16px; }
+  #hint { grid-area: 3 / 2; min-height: 60px; font-size: 16px; }
+  #bar { grid-area: 4 / 2; padding: 12px 20px; gap: 12px; }
+  #bar .btn.small { padding: 8px 16px; font-size: 14px; }
+  #bar #go-home { padding: 0; }
+  #counter { font-size: 15px; }
+  #result { grid-area: 1 / 2 / 4 / 3; justify-self: center; width: min(560px, 100%); padding: 24px 28px 22px; border-radius: 20px 20px 0 0; }
+  #result p { font-size: 15px; }
+
+  #projector.big.dock {
+    position: relative; inset: auto; z-index: auto; height: 100%; max-width: none; margin: 0; padding: 20px 12px 16px;
+    border-bottom: 0; border-right: 2px solid #2a3160; background: var(--screen); box-shadow: none;
+  }
+  #projector.dock .p-close { display: none; }
+  #projector.dock .p-ctx .ln:nth-child(-n+2) { margin-right: 0; }
+  #projector.dock .p-head { top: 6px; right: 14px; }
+  #projector.dock .p-fold { display: block; right: 0; top: 0; }
+  #projector.dock .p-ctx, #projector.dock .p-code { font-size: 14.5px; }
+  #projector.dock .p-code { line-height: 1.7; }
+  #projector.dock .ln { cursor: pointer; }
+  #projector.dock .ln:hover:not(.empty, .sel, .lit, .hot, .run, .deny) { background: rgba(143, 211, 255, .09); }
+  #projector.dock .p-why { min-height: 128px; }
+
+  .name3 { font-size: 13px; }
+  .idx3 { font-size: 14px; }
+  .sum3 { font-size: 18px; }
+  .sum3 b { font-size: 24px; }
+  .sum3 small { font-size: 14px; }
+  .bubble3 { font-size: 20px; }
+
+  /* writing: question and messages on the left, the editor on the right */
+  #write { display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(280px, 2fr) 5fr; gap: 20px 32px; padding: 36px max(32px, calc(50vw - 640px)) 28px; }
+  #write h1 { font-size: 30px; }
+  #write header { grid-area: 1 / 1; }
+  #write .ask { margin-top: 18px; padding: 14px 18px; }
+  #write .ask p { font-size: 16px; }
+  #write .w-code { grid-area: 1 / 2 / 3 / 3; }
+  #write .w-code pre { font-size: 15px; }
+  #write .w-msg { grid-area: 2 / 1; font-size: 16px; overflow-y: auto; }
+  #write footer { grid-area: 3 / 1 / 4 / 3; }
+}
+@media (min-width: 1500px) and (min-height: 800px) and (hover: hover) and (pointer: fine) {
+  #projector.dock .p-ctx, #projector.dock .p-code { font-size: 17px; }
+  #projector.big.dock .p-why { font-size: 17px; min-height: 150px; }
+  #projector.dock .p-why dt { font-size: 15px; }
+  #projector.dock .p-why dd { font-size: 16px; }
+}

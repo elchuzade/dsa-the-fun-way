@@ -5,6 +5,7 @@
 //   language                            choose the language the projector writes in
 //   two-sum-sorted-array                choose an approach for that room
 //   two-sum-sorted-array/brute-force    play that room with that approach
+//   two-sum-sorted-array/two-pointers/from-memory   write its code, once solved
 
 import { rooms, upcoming } from './rooms/index.js';
 import { createProjector } from './engine/projector.js';
@@ -12,18 +13,20 @@ import { LANGS, langById, render, signature, contextLines, needsFallback } from 
 import { explainLine, explainContext, explainQuestion, wordsFor } from './engine/explain.js';
 import { load, save } from './engine/store.js';
 import { sfx, setSound, buzz } from './engine/sound.js';
-import { h } from './engine/dom.js';
+import { h, desk, wording } from './engine/dom.js';
+import { createWriter } from './engine/writer.js';
 import { track } from './engine/track.js';
 import { here, setAddress, isAt } from './engine/address.js';
 
 const $ = sel => document.querySelector(sel);
-const homeEl = $('#home'), pickEl = $('#pick'), langEl = $('#lang'), playEl = $('#play'), roomEl = $('#room');
+const homeEl = $('#home'), pickEl = $('#pick'), langEl = $('#lang'), playEl = $('#play'), writeEl = $('#write'), roomEl = $('#room');
 const hintEl = $('#hint'), resultEl = $('#result');
 const undoBtn = $('#undo'), restartBtn = $('#restart'), counterEl = $('#counter');
 const soundBtn = $('#sound'), langBtn = $('#lang-btn');
 
 const data = load();
 const projector = createProjector($('#projector'));
+const writer = createWriter(writeEl, { sfx });
 let cur = null;               // { room, mode, rec, state, view }
 let hintText = '', sayTimer = 0, resultTimer = 0, restartTimer = 0;
 
@@ -39,18 +42,19 @@ const metaOf = (room, mode) => mode.meta ?? room.meta;     // an approach may ha
 const peek = (room, mode) => data.rooms[room.id]?.[mode.id];
 
 function show(el) {
-  for (const s of [homeEl, pickEl, langEl, playEl]) s.hidden = s !== el;
+  for (const s of [homeEl, pickEl, langEl, playEl, writeEl]) s.hidden = s !== el;
 }
 
 // ---- messages ------------------------------------------------------------
 
 function setHint(text) {
+  text = wording(text);
   hintText = text;
   if (!hintEl.classList.contains('warn')) hintEl.textContent = text;
 }
 
 function say(text) {
-  hintEl.textContent = text;
+  hintEl.textContent = wording(text);
   hintEl.classList.remove('warn');
   void hintEl.offsetWidth;
   hintEl.classList.add('warn');
@@ -192,6 +196,7 @@ async function enter(room, mode) {
 }
 
 function leave() {
+  writer.close();
   hintEl.classList.remove('ask');
   undoBtn.classList.remove('ask');
   visit++;
@@ -239,7 +244,7 @@ function showResult(delay) {
     const next = rooms[rooms.indexOf(room) + 1];
     resultEl.innerHTML = '';
     resultEl.append(h('h2', '', sum.title));
-    sum.lines.slice(1).forEach(l => resultEl.append(h('p', '', l)));
+    sum.lines.slice(1).forEach(l => resultEl.append(h('p', '', wording(l))));
 
     // Every approach to this room, side by side.
     const list = h('ul', 'compare');
@@ -255,12 +260,19 @@ function showResult(delay) {
     const other = others.find(m => !peek(room, m)?.solved) || others[0];
     const fresh = other && !peek(room, other)?.solved;
     const row = h('div', 'row');
+    // The smart way is solved: now see if it stuck.
+    const test = canWrite(room, mode);
+    if (test) {
+      const b = h('button', 'btn primary wide', 'Write it from memory');
+      b.addEventListener('click', () => go(pathOf(room, mode, true)));
+      row.append(b);
+    }
     if (other) {
-      const b = h('button', fresh ? 'btn primary' : 'btn', (fresh ? 'Try ' : 'See ') + other.title.toLowerCase());
+      const b = h('button', fresh && !test ? 'btn primary' : 'btn', (fresh ? 'Try ' : 'See ') + other.title.toLowerCase());
       b.addEventListener('click', () => go(pathOf(room, other)));
       row.append(b);
     }
-    const onward = h('button', fresh ? 'btn' : 'btn primary', next ? 'Next room' : 'All rooms');
+    const onward = h('button', fresh || test ? 'btn' : 'btn primary', next ? 'Next room' : 'All rooms');
     onward.addEventListener('click', () => go(next ? next.slug : ''));
     row.append(onward);
     resultEl.append(row);
@@ -320,7 +332,71 @@ function showPick(room) {
     b.addEventListener('click', () => go(pathOf(room, mode)));
     list.append(b);
   });
+  const smart = room.modes.find(m => m.id !== 'brute');
+  const open = canWrite(room, smart), best = peek(room, smart)?.written?.[lang().id];
+  const status = best === undefined ? '' : best ? `${best} ${best === 1 ? 'hint' : 'hints'}` : 'No hints';
+  const b = card('button', 'ABCD'[room.modes.length], 'Write it from memory', open ? `Type the ${smart.title.toLowerCase()} code yourself.` : `Opens when you have solved ${smart.title.toLowerCase()}.`, status, best !== undefined);
+  b.dataset.track = 'write from memory';
+  b.disabled = !open;
+  b.addEventListener('click', () => go(pathOf(room, smart, true)));
+  list.append(b);
 }
+
+// ---- writing it from memory ----------------------------------------------
+
+const canWrite = (room, mode) => mode.id !== 'brute' && !!peek(room, mode)?.solved;
+
+// The full code of the smart approach, whatever moves the player happened to make.
+function finished(room, mode) {
+  let state = room.initial(mode.id);
+  while (!room.solved(state)) state = room.apply(state, room.next(state)).state;
+  return state;
+}
+
+function showWrite(room, mode) {
+  leave();
+  show(writeEl);
+  const rec = record(room, mode), L = lang(), meta = metaOf(room, mode);
+  const state = finished(room, mode), words = wordsFor(room, mode), texts = room.explain(state);
+  const draft = (rec.draft ??= {})[L.id] ??= { text: '', hints: 0 };
+  if (draft.done) Object.assign(draft, { text: '', hints: 0, done: false });       // finished last time: start blank
+  $('#w-kicker').textContent = `Room ${rooms.indexOf(room) + 1}, ${mode.title.toLowerCase()}, ${L.name}`;
+  $('#w-question').textContent = room.question;
+  const next = rooms[rooms.indexOf(room) + 1];
+  $('#w-next').textContent = next ? 'Next room' : 'All rooms';
+  $('#w-next').onclick = () => go(next ? next.slug : '');
+  $('#w-back').onclick = () => go(room.slug);
+  $('#w-replay').onclick = () => go(pathOf(room, mode));
+  writer.open({
+    L,
+    lines: render(room.code(state, {}), L, meta).filter(l => !l.dim),
+    given: { signature: signature(meta, L), fallback: needsFallback(meta, L) ? L.fallback : null, params: Object.keys(meta.inputs) },
+    draft: draft.text,
+    get hints() { return draft.hints; },
+    explain: line => explainLine(line, L, texts, words).text,
+    save(text) { draft.text = text; draft.done = false; persist(); },
+    hint() { draft.hints++; persist(); },
+    restart() { Object.assign(draft, { text: '', hints: 0, done: false }); persist(); },
+    won(hints) {
+      draft.done = true;
+      const best = (rec.written ??= {})[L.id];
+      rec.written[L.id] = best === undefined ? hints : Math.min(best, hints);
+      persist();
+      track('dsa_written', { room: room.id, approach: mode.id, language: L.id, hints });
+    },
+  });
+  if (desk.matches) writeEl.querySelector('textarea').focus();
+}
+
+// A phone's keyboard covers the page: keep the editor in the part still visible.
+const vv = window.visualViewport;
+function fitWrite() {
+  const small = vv && !desk.matches && vv.height < innerHeight - 80;
+  writeEl.style.height = small ? `${vv.height}px` : '';
+  writeEl.style.top = small ? `${vv.offsetTop}px` : '';
+}
+vv?.addEventListener('resize', fitWrite);
+vv?.addEventListener('scroll', fitWrite);
 
 // Shown before anything else on a first visit, and again from the room list.
 function showLang() {
@@ -341,7 +417,7 @@ function showLang() {
 }
 
 const modeSlug = mode => mode.title.toLowerCase().replace(/ /g, '-');
-const pathOf = (room, mode) => room.slug + (mode ? '/' + modeSlug(mode) : '');
+const pathOf = (room, mode, write) => room.slug + (mode ? '/' + modeSlug(mode) + (write ? '/from-memory' : '') : '');
 
 function go(path) {
   if (!isAt(path)) setAddress(path);
@@ -349,16 +425,18 @@ function go(path) {
 }
 
 function route() {
-  const [first, second] = here().split('/');
+  const [first, second, third] = here().split('/');
   const wantsLang = first === 'language' || first === 'lang';
   const room = rooms.find(r => r.slug === first || r.id === first);
   const mode = room?.modes.find(m => modeSlug(m) === second || m.id === second);
+  const write = !!mode && third === 'from-memory' && canWrite(room, mode);
   // Tidy the address: old links, capitals, a slash too many, rooms that do not exist.
-  const path = wantsLang ? 'language' : room ? pathOf(room, mode) : '';
+  const path = wantsLang ? 'language' : room ? pathOf(room, mode, write) : '';
   if (!isAt(path)) setAddress(path, { replace: true });
   document.title = room ? `${room.title} · Code Rooms` : 'Code Rooms';
-  document.body.dataset.screen = !data.lang || wantsLang ? 'lang' : room ? room.id + (mode ? '/' + mode.id : '') : 'home';
+  document.body.dataset.screen = !data.lang || wantsLang ? 'lang' : room ? room.id + (mode ? '/' + mode.id + (write ? '/write' : '') : '') : 'home';
   if (!data.lang || wantsLang) showLang();
+  else if (write) showWrite(room, mode);
   else if (mode) enter(room, mode);
   else if (room) showPick(room);
   else showHome();
@@ -405,7 +483,10 @@ paintSound();
 window.addEventListener('pointerdown', () => { if (data.sound) setSound(true); }, { once: true });
 
 window.addEventListener('popstate', route);
-document.addEventListener('contextmenu', e => e.preventDefault());
+document.addEventListener('contextmenu', e => { if (!e.target.closest('textarea')) e.preventDefault(); });
+document.addEventListener('keydown', e => {
+  if (cur && (e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); }
+});
 track('dsa_opened', {
   $referrer: document.referrer || '$direct',
   $referring_domain: document.referrer ? new URL(document.referrer).host : '$direct',

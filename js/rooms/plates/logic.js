@@ -177,3 +177,7 @@ export function explain(s) {
   return out;
 }
 export const words = mode => (mode === 'brute' ? {} : { i: 'Position of the penguin. Positions start at 0.' });
+
+// The right next move in the smart approach. Played to the end it gives the full code
+// that a player can then try to write from memory.
+export const next = s => ({ t: s.stack.length && NUMS[s.stack.at(-1)] < NUMS[s.i] ? 'pop' : 'push' });

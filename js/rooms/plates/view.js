@@ -59,7 +59,9 @@ export async function mount(host, api, mode) {
       b.setLook({ glow: found, dim: k > s.i && !s.solved ? .6 : 1,
         ring: s.warn && (k === s.i || k === s.stack[s.stack.length - 2]) ? RING.bad : cur ? RING.amber : k === top() && !s.solved ? RING.left : null });
       const got = found ? s.res[k] : s.solved ? 0 : null;
-      row.label(k, got !== null ? `→${got}` : cur ? `i=${k}` : k, cur || got !== null);
+      // A tall stack stands in front of the middle label.
+      const behind = k === (N - 1) / 2 && s.stack.length > 3 && !cur;
+      row.label(k, behind ? '' : got !== null ? `→${got}` : cur ? `i=${k}` : k, !behind && (cur || got !== null));
     });
     const t = top(), show = t !== undefined && !s.solved && !s.warn && s.i < N;
     ask.style.display = show ? '' : 'none';

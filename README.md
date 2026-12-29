@@ -1,8 +1,9 @@
 # DSA the fun way
 
-A 3D puzzle game for the phone browser that teaches data structures and algorithms.
+A 3D puzzle game for the browser, on phones and computers, that teaches data structures and algorithms.
 You move penguins and ice blocks around a room, and the matching code writes itself
-on the projector above it, in any of 10 languages.
+on the projector next to it, in any of 10 languages. Once you have solved a room the smart
+way, you can try to write its code from memory.
 
 **Play it: https://elchuzade.com/dsa-the-fun-way**
 
