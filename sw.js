@@ -1,7 +1,7 @@
 // Offline support. Everything the game needs is cached on the first visit.
 // Bump VERSION whenever a file in FILES changes.
 
-const VERSION = 'code-rooms-v20';
+const VERSION = 'code-rooms-v21';
 const FILES = [
   './',
   'index.html',
@@ -51,8 +51,17 @@ self.addEventListener('install', e => {
 self.addEventListener('activate', e => {
   e.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k !== VERSION).map(k => caches.delete(k))))
-      .then(() => self.clients.claim())
+      .then(async keys => {
+        const old = keys.filter(k => k !== VERSION);
+        await Promise.all(old.map(k => caches.delete(k)));
+        await self.clients.claim();
+        if (!old.length) return;
+        // An update: open pages still run the old files, so reload them. Every
+        // move is saved, so nothing is lost. Not awaited: the reload itself
+        // waits for this worker to finish activating.
+        const pages = await self.clients.matchAll({ type: 'window' });
+        pages.forEach(page => page.navigate(page.url).catch(() => {}));
+      })
   );
 });
 

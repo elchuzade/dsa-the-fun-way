@@ -94,7 +94,9 @@ button { font: inherit; color: inherit; }
 .btn.pick { padding: 16px 12px; font-size: 16px; background: var(--floor); }
 .btn.pick.on { outline: 2px solid var(--amber); color: var(--amber); }
 #pick-list { display: flex; flex-direction: column; gap: 10px; }
-#pick header #pick-question { margin: 8px 0 12px; font-size: 16px; line-height: 1.45; color: var(--ink); }
+#pick .ask { margin: 14px 0 16px; padding: 12px 14px; border-left: 3px solid var(--amber); border-radius: 4px 12px 12px 4px; background: #0003; }
+#pick .ask h2 { margin: 0 0 4px; font-size: 13px; font-weight: 650; color: var(--amber); }
+#pick header #pick-question { margin: 0; font-size: 17px; line-height: 1.45; color: var(--ink); }
 #pick .kicker { margin: 0 0 4px; color: var(--amber); font-size: 13px; font-weight: 650; }
 .card .n.mark { font-size: 15px; }
 #result .compare { margin: 10px 0 0; padding: 0; list-style: none; font: 13px var(--mono); }

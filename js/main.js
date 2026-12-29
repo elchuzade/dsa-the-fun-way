@@ -418,5 +418,11 @@ if ('serviceWorker' in navigator) {
   // without the last slash. Offline mode has to cover both.
   const base = document.querySelector('base');
   const opts = base ? { scope: new URL(base.href).pathname.replace(/\/$/, '') } : {};
-  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js', opts).catch(() => {}));
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js', opts).then(reg => {
+    // A game left open in the background looks for a new version on return.
+    // When there is one, sw.js reloads the page.
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) reg.update().catch(() => {});
+    });
+  }).catch(() => {}));
 }
