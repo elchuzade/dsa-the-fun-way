@@ -1,7 +1,7 @@
 // Offline support. Everything the game needs is cached on the first visit.
 // Bump VERSION whenever a file in FILES changes.
 
-const VERSION = 'code-rooms-v22';
+const VERSION = 'code-rooms-v23';
 const FILES = [
   './',
   'index.html',
@@ -14,6 +14,7 @@ const FILES = [
   'js/engine/dom.js',
   'js/engine/explain.js',
   'js/engine/projector.js',
+  'js/engine/run.js',
   'js/engine/sound.js',
   'js/engine/store.js',
   'js/engine/track.js',

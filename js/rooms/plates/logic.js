@@ -181,3 +181,11 @@ export const words = mode => (mode === 'brute' ? {} : { i: 'Position of the peng
 // The right next move in the smart approach. Played to the end it gives the full code
 // that a player can then try to write from memory.
 export const next = s => ({ t: s.stack.length && NUMS[s.stack.at(-1)] < NUMS[s.i] ? 'pop' : 'push' });
+
+// Inputs for running a typed solution. Each is the list of arguments. They include the
+// follow-up questions of an interviewer, such as: what if there is no answer?
+// big: a long row, to see how the work grows.
+export const tests = {
+  inputs: [[NUMS], [[1, 2, 3]], [[3, 2, 1]], [[5, 5, 6]], [[2, 1, 2, 4, 3]], [[-3, -1, -2]], [[7]], [[]]],
+  big: [Array.from({ length: 200 }, (_, k) => 200 - k)],
+};

@@ -247,3 +247,14 @@ export const words = mode => (mode === 'brute' ? { i: 'How many walks are done.'
 export const next = s => (!s.pivot ? { t: 'pivot' }
   : s.j === s.hi ? { t: 'place' }
   : { t: at(s, s.j) < at(s, s.hi) ? 'swap' : 'leave' });
+
+// Inputs for running a typed solution. Each is the list of arguments. They include the
+// follow-up questions of an interviewer, such as: what if there is no answer?
+// big: a long row, to see how the work grows.
+export const tests = {
+  inputs: [
+    [NUMS, 0, 5], [[2, 1], 0, 1], [[1, 2, 3, 4], 0, 3], [[5, 4, 3, 2, 1], 0, 4], [[4, 1, 4, 2, 4], 0, 4],
+    [[0, -3, 10, -7], 0, 3], [[9], 0, 0], [[], 0, -1], [[9, 3, 7, 1, 5], 1, 3],       // the last one: only a part
+  ],
+  big: [Array.from({ length: 200 }, (_, k) => (k * 77) % 211), 0, 199],
+};

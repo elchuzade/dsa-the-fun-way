@@ -15,6 +15,7 @@ import { load, save } from './engine/store.js';
 import { sfx, setSound, buzz } from './engine/sound.js';
 import { h, desk, wording } from './engine/dom.js';
 import { createWriter } from './engine/writer.js';
+import { canRun } from './engine/run.js';
 import { track } from './engine/track.js';
 import { here, setAddress, isAt } from './engine/address.js';
 
@@ -370,7 +371,13 @@ function showWrite(room, mode) {
   writer.open({
     L,
     lines: render(room.code(state, {}), L, meta).filter(l => !l.dim),
-    given: { signature: signature(meta, L), fallback: needsFallback(meta, L) ? L.fallback : null, params: Object.keys(meta.inputs) },
+    given: { signature: signature(meta, L), fallback: needsFallback(meta, L) ? L.fallback : null, params: Object.keys(meta.inputs), pair: (meta.shape ?? 'pair') === 'pair' },
+    // Only JavaScript can run in a browser, and TypeScript once its types are taken out.
+    runs: canRun(L) && {
+      ts: L.id === 'typescript', tail: needsFallback(meta, L) ? L.fallback : '', strict: L.id === 'typescript', space: mode.space, usual: mode.title.toLowerCase(),
+      model: render(room.code(state, {}), langById('javascript'), meta).map(l => l.t).join('\n'),
+      name: langById('javascript').fnName(meta.fn), params: Object.keys(meta.inputs), shape: meta.shape ?? 'pair', ...room.tests,
+    },
     draft: draft.text,
     get hints() { return draft.hints; },
     explain: line => explainLine(line, L, texts, words).text,

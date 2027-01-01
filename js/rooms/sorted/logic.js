@@ -212,3 +212,14 @@ export const next = s => (s.left === null ? { t: 'wake', who: 'left' }
   : s.right === null ? { t: 'wake', who: 'right' }
   : s.total === null ? { t: 'weigh' }
   : { t: 'step', who: s.total > TARGET ? 'right' : 'left' });
+
+// Inputs for running a typed solution. Each is the list of arguments. They include the
+// follow-up questions of an interviewer, such as: what if there is no answer?
+// big: a long row, to see how the work grows.
+export const tests = {
+  inputs: [
+    [NUMS, TARGET], [[2, 7, 11, 15], 9], [[-5, -1, 0, 3, 8], -6], [[1, 4, 4, 9], 8], [[1, 2], 3],
+    [[1, 2], 2], [[0, 4], 0], [[5], 10], [[1, 3, 5], 100], [[1, 3, 5], -9], [[], 5],       // no pair
+  ],
+  big: [Array.from({ length: 200 }, (_, k) => k * 3 + (k === 99 || k === 100 ? 1 : 0)), 99 * 3 + 100 * 3 + 2],
+};

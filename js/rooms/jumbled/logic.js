@@ -180,3 +180,14 @@ export const words = mode => (mode === 'brute' ? {} : { i: 'Position of the peng
 export const next = s => (!s.open ? { t: 'open' }
   : s.partner === null ? { t: 'partner' }
   : { t: s.partner in s.seen ? 'match' : 'store' });
+
+// Inputs for running a typed solution. Each is the list of arguments. They include the
+// follow-up questions of an interviewer, such as: what if there is no answer?
+// big: a long row, to see how the work grows.
+export const tests = {
+  inputs: [
+    [NUMS, TARGET], [[3, 3], 6], [[8, -1, 4, 3], 2], [[5, 75, 25], 100], [[0, 4, 3, 0], 0],
+    [[7, 1], 14], [[6], 12], [[4, 9, 1], 100], [[], 5],       // no pair
+  ],
+  big: [Array.from({ length: 200 }, (_, k) => ((k * 77) % 200) * 3 + (k > 197 ? 1 : 0)), ((198 * 77) % 200) * 3 + ((199 * 77) % 200) * 3 + 2],
+};

@@ -1,8 +1,10 @@
-// "Write it from memory": an empty function the player fills in, checked line by line
-// against the finished code of the room (engine/check.js). Nothing typed leaves the device.
+// "Write it from memory": an empty function the player fills in. It is compared line by line
+// with the finished code of the room (engine/check.js). JavaScript and TypeScript also run on
+// real inputs (engine/run.js), and then only the results count. Nothing typed leaves the device.
 
 import { h, wording } from './dom.js';
-import { check } from './check.js';
+import { check, bodyOf } from './check.js';
+import { judge } from './run.js';
 
 const TAB = '    ';
 
@@ -15,6 +17,7 @@ export function createWriter(root, { sfx }) {
   let marks = new Map();
   let hint = null;         // { want, shown }: the line a hint was given for
   let done = false;
+  let turn = 0;            // goes up with every edit and check, so an old result is dropped
 
   const say = (kind, ...parts) => {
     msg.className = `w-msg ${kind}`;
@@ -87,6 +90,7 @@ export function createWriter(root, { sfx }) {
 
   area.addEventListener('input', () => {
     if (!job) return;
+    turn++;
     if (marks.size) { marks = new Map(); hint = null; say('', 'Check again when you are ready.'); }
     if (done) { done = false; buttons(); }
     job.save(area.value);
@@ -98,49 +102,99 @@ export function createWriter(root, { sfx }) {
 
   const compare = () => check(area.value, job.lines.map(l => l.t), job.L, job.given);
 
-  function show(r) {
-    marks = r.marks;
-    paint();
-    const n = r.first && r.first.line + 1;
-    return !r.first ? '' : {
-      wrong: `Line ${n} is not right yet.`,
+  function describe(p) {
+    const n = p.line + 1;
+    return {
+      wrong: job.runs ? `Line ${n} needs another look.` : `Line ${n} is different from the game's code.`,
       indent: `Line ${n} is right, but its indentation is not.`,
       extra: `Line ${n} is not needed.`,
       missing: n ? `Something is missing after line ${n}.` : 'The first line is missing.',
-    }[r.first.kind];
+      unknown: `Line ${n} uses "${p.name}", but you called it "${p.yours}".`,
+    }[p.kind];
   }
 
-  function run() {
+  // What happened when the code ran, in words.
+  function story({ r, objection }) {
+    const { runs } = job;
+    if (objection) return {
+      sort: 'It uses the built-in sort. The question rules that out.',
+      slow: `The answers are right, but it is slow: in a row of ${runs.big[0].length} blocks it looks at a number ${r.reads.toLocaleString('en')} times. The ${runs.usual} way needs ${r.usual.toLocaleString('en')}.`,
+      memory: `The answers are right, but it keeps an extra list. The ${runs.usual} way needs no extra memory.`,
+    }[objection];
+    if (r.syntax) return `It cannot start: ${r.error.replace(/^\w+: /, '')}.`;
+    const args = r.i < 0 ? 'a long row' : runs.inputs[r.i].map((v, k) => `${runs.params[k]} = ${JSON.stringify(v).replace(/,/g, ', ')}`).join(', ');
+    if (r.endless) return `With ${args} it never stops.`;
+    if (r.error) return `With ${args} it stops with an error: ${r.error.replace(/^\w+: /, '')}.`;
+    const sorts = runs.shape === 'range';
+    if (r.want !== null) return `With ${args} it ${sorts ? 'leaves' : 'returns'} ${r.got}. It should ${sorts ? 'be' : 'return'} ${r.want}.`;
+    const twice = r.got.match(/^\[(\d+), (\d+)\]$/);
+    return `An interviewer may ask: what if no pair works? With ${args} it returns ${r.got}${twice && twice[1] === twice[2] ? ', the same block twice' : ''}. It should return an empty list.`;
+  }
+
+  // Compare, and run the code if this language allows it.
+  // -> { ok, found, ran, first } or null when the player typed on in the meantime
+  async function examine() {
+    const mine = ++turn, found = compare();
+    let ran = null;
+    if (job.runs) {
+      checkBtn.disabled = hintBtn.disabled = true;
+      ran = await judge(bodyOf(area.value, job.L, job.given), found, job.runs);
+      checkBtn.disabled = hintBtn.disabled = false;
+      if (mine !== turn || !job) return null;
+    }
+    marks = found.marks;
+    let first = found.first;
+    if (ran?.ok) for (const k of marks.keys()) marks.set(k, 'ok');
+    else if (ran?.culprits) {
+      // Only what really breaks it is marked; the other differences are the player's own way.
+      for (const p of found.problems) for (const at of p.mine) marks.set(at, ran.culprits.includes(p) ? 'bad' : 'ok');
+      first = ran.culprits[0] ?? null;
+    }
+    paint();
+    // The same code as the game's is right, even if this browser could not run it.
+    return { ok: ran ? ran.ok || (found.pass && ran.r.syntax) : found.pass, found, ran, first };
+  }
+
+  async function run() {
     if (!job || done) return;
     if (!area.value.trim()) { say('', 'Write the first line, then check it. Stuck? Ask for a hint.'); return; }
-    const r = compare(), what = show(r);
+    const x = await examine();
+    if (!x) return;
+    const { ok, found, ran, first } = x;
     hint = null;
-    if (r.pass) {
+    if (ok) {
       done = true;
       const n = job.hints;
       sfx.win();
       area.blur();
-      say('good', h('h2', '', 'You wrote it from memory'), n ? `With ${n} ${n === 1 ? 'hint' : 'hints'}. Try it once more without.` : 'No hints. You know this one.');
+      say('good', h('h2', '', found.pass ? 'You wrote it from memory' : 'Your code works'),
+        ...(ran?.ok ? [`It gave the right answer for all ${job.runs.inputs.length} test rows${found.pass ? '' : ', written your own way'}.`] : []),
+        n ? `With ${n} ${n === 1 ? 'hint' : 'hints'}. Try it once more without.` : 'No hints. You know this one.');
       job.won(n);
     } else {
       sfx.bad();
-      say('bad', what, `${r.right} of ${r.of} steps match the game's code.`);
+      const what = first && !ran?.objection ? [describe(first)] : [];
+      if (ran) say('bad', ...what, story(ran));
+      else say('bad', ...what, `${found.right} of ${found.of} steps match. The game cannot run ${job.L.name}, so a different solution that works may not match.`);
     }
     buttons();
   }
 
   // First the idea of the line, then, if asked again, the line itself.
-  function help() {
+  async function help() {
     if (!job || done) return;
-    const r = compare();
-    if (r.pass) { run(); return; }
-    const what = show(r), { want, kind } = r.first;
-    if (want === null || kind === 'indent') { say('bad', what); return; }
+    const x = await examine();
+    if (!x) return;
+    if (x.ok) { run(); return; }
+    const first = x.first ?? x.found.first;
+    if (!first) { say('bad', story(x.ran)); return; }
+    const what = describe(first), { want, kind } = first;
+    if (want === null || kind === 'indent' || kind === 'unknown') { say('bad', what); return; }
     const line = job.lines[want];
     const again = hint?.want === want && !hint.shown;
     hint = { want, shown: again };
     job.hint();
-    say('', what, again ? h('code', '', line.t.trim()) : `It should do this: ${job.explain(line)}`);
+    say('', what, again ? h('code', '', x.found.inOwnWords(want).trim()) : `It should do this: ${job.explain(line)}`);
     hintBtn.textContent = again ? 'Hint' : 'Show line';
   }
 
@@ -168,12 +222,14 @@ export function createWriter(root, { sfx }) {
     if (k === 'in' || k === 'out') shift(k === 'out'); else insert(k);
   });
 
-  const intro = () => say('', 'Write the body of the function. Your own variable names are fine.');
+  const intro = () => say('', job.runs ? 'Write the body of the function your own way. Check runs it on real numbers.' : 'Write the body of the function. Your own variable names are fine.');
 
   return {
-    // { lines: render() output, L, given, draft, hints, explain(line), save(text), hint(), restart(), won(hints) }
+    // { lines: render() output, L, given, runs: what judge() needs or false, draft, hints, explain(line), save(text), hint(), restart(), won(hints) }
     open(next) {
       job = next;
+      turn++;
+      checkBtn.disabled = hintBtn.disabled = false;
       done = false; marks = new Map(); hint = null;
       const { L, given } = job;
       sig.textContent = given.signature + (L.close ? ' {' : '');
@@ -191,6 +247,6 @@ export function createWriter(root, { sfx }) {
       buttons(); intro(); paint();
       area.scrollTop = 0;
     },
-    close() { job = null; area.blur(); },
+    close() { job = null; turn++; area.blur(); },
   };
 }

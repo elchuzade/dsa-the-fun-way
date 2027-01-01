@@ -345,6 +345,7 @@ button { font: inherit; color: inherit; }
 .w-nums { flex: none; width: 34px; padding: 8px 0; overflow: hidden; text-align: right; color: #55608f; font-size: 13px; }
 .w-nums div { height: 24px; line-height: 24px; padding-right: 7px; border-right: 3px solid transparent; }
 .w-nums .ok { color: var(--good); border-color: var(--good); }
+.w-nums .diff { color: var(--amber); border-color: var(--amber); }
 .w-nums .bad { color: #ffd0d7; border-color: var(--bad); background: rgba(255, 96, 120, .3); font-weight: 700; }
 /* 16px: anything smaller makes an iPhone zoom in */
 .w-edit textarea {

@@ -1,7 +1,7 @@
 // Compares code typed from memory with the finished code of a room.
 //
 // It checks that the same steps are there in the same order. It does not run the
-// code. Things that make no difference are ignored: spacing, comments, brace
+// code; for JavaScript and TypeScript run.js does, and has the last word. Things that make no difference are ignored: spacing, comments, brace
 // placement, your own variable names, x += 1 / x++ / x = x + 1, a < b / b > a, and
 // "else if" / "if" after a return.
 
@@ -12,7 +12,7 @@ const WORDS = new Set('if elif else for while in of return break let const var v
 const NO_SEMI = ['python', 'javascript', 'typescript', 'go', 'kotlin', 'swift'];   // ; at the end is optional
 const BARE = ['python', 'go', 'rust', 'swift'];                                     // no ( ) needed around a condition
 const PLUSPLUS = ['javascript', 'typescript', 'java', 'cpp', 'csharp', 'go', 'kotlin'];
-const TOKEN = /[A-Za-z_]\w*|\d+|===|!==|\.\.<|==|!=|<=|>=|&&|\|\||\+\+|--|\+=|-=|:=|->|=>|\.\.|!!|\S/g;
+const TOKEN = /[A-Za-z_$][\w$]*|\d+|===|!==|\.\.<|==|!=|<=|>=|&&|\|\||\+\+|--|\+=|-=|:=|->|=>|\.\.|!!|\S/g;
 
 const OPEN = '([{', CLOSE = ')]}';
 const depthOf = t => (OPEN.includes(t) ? 1 : CLOSE.includes(t) ? -1 : 0);
@@ -199,11 +199,6 @@ function match(a, b) {
   return out;
 }
 
-function* orders(list, k) {
-  if (!k) { yield []; return; }
-  for (const x of list) for (const rest of orders(list.filter(y => y !== x), k - 1)) yield [x, ...rest];
-}
-
 // "let" where the answer has "const" also works, the other way round does not.
 const FIXED = { javascript: 'const', typescript: 'const', swift: 'let', kotlin: 'val' };
 function relax(steps, want, L) {
@@ -221,68 +216,132 @@ function relax(steps, want, L) {
   return steps;
 }
 
-// typed: what the player wrote. lines: the finished code, line by line (function body).
-// given: { signature, fallback, params } shown around the editor, in case they typed those too.
-// -> { pass, right, of, marks: Map(line -> 'ok' | 'bad'), first }
-//    first: { kind: 'wrong' | 'missing' | 'extra' | 'indent', line, want }   the first problem;
-//    line counts from 0 (for 'missing' it is the line before, or -1); want = index into lines
-export function check(typed, lines, L, given) {
-  const want = order(keyed(read(lines.join('\n'), L), L));
+const isName = w => /^[A-Za-z_$][\w$]*$/.test(w) && w !== '_' && !WORDS.has(w);
 
+// Names the code creates: x = ..., x := ..., int x; and the variables of a loop.
+function created(steps) {
+  const out = new Set();
+  for (const { t } of steps) {
+    const loop = t[0] === 'for' ? t.findIndex(w => ['in', 'of', ':=', ':'].includes(w)) : -1;
+    t.forEach((w, i) => {
+      if (!isName(w) || t[i - 1] === '.') return;
+      const next = t[i + 1], before = t[i - 1] ?? '';
+      const typed = before === '>' || before === '&' || (/^[A-Za-z]/.test(before) && !['return', 'in', 'of', 'else', 'new', 'and', 'or', 'not'].includes(before));
+      if (next === '=' || next === ':=' || i < loop || (typed && [';', '(', ':', undefined].includes(next))) out.add(w);
+      if ((next === ',' || next === ']') && /^(let|const|var|\w+,)/.test(t.join(' '))) {       // a, b = ...   let [a, b] = ...
+        const eq = t.findIndex(x => x === '=' || x === ':=');
+        if (eq > i && !t.slice(0, eq).includes('.') && !(t.slice(0, i).includes('[') && !['let', 'const', 'var'].includes(t[0]))) out.add(w);
+      }
+    });
+  }
+  return out;
+}
+
+// The body of the function, in case the whole function was typed. Line numbers stay the same.
+export function bodyOf(typed, L, given) {
   const sig = tokens(given.signature, L).map(x => x.w), rows = typed.split('\n');
   const top = rows.findIndex(r => r.trim());
-  if (top >= 0 && same(tokens(rows[top].replace(/\{\s*$/, ''), L).map(x => x.w), sig)) {
-    // The whole function was typed: drop its first line and closing brace.
-    rows[top] = '';
-    typed = rows.join('\n');
-    if (L.close) typed = typed.replace(/\}\s*$/, '');
-  }
+  if (top < 0 || !same(tokens(rows[top].replace(/\{\s*$/, ''), L).map(x => x.w), sig)) return typed;
+  rows[top] = '';
+  return L.close ? rows.join('\n').replace(/\}\s*$/, '') : rows.join('\n');
+}
+
+// Ways to say "no pair" on the last line, which the game's code leaves to the function.
+const NOTHING = {
+  python: ['None', '[ ]', '[ - 1 , - 1 ]'],
+  javascript: ['null', 'undefined', '[ ]', '[ - 1 , - 1 ]'],
+  typescript: ['[ ]', '[ - 1 , - 1 ]'],
+};
+
+// typed: what the player wrote. lines: the finished code, line by line (function body).
+// given: { signature, fallback, params, pair } shown around the editor; pair: returns two positions.
+// -> { pass, right, of, marks: Map(line -> 'ok' | 'diff' | 'bad'), first, problems, repair }
+//    diff: not like the game's code, which may be fine. bad: uses a name that does not exist.
+//    first, problems: { kind: 'wrong' | 'missing' | 'extra' | 'indent' | 'unknown', line, want, ... }
+//    line counts from 0 (for 'missing' it is the line before, or -1); want = index into lines
+//    repair(which): the typed body with those problems replaced by the game's lines
+export function check(typed, lines, L, given) {
+  const want = order(keyed(read(lines.join('\n'), L), L));
+  typed = bodyOf(typed, L, given);
   const mine = read(typed, L);
-  if (given.fallback && mine.length && same(mine.at(-1).t, tokens(given.fallback, L).map(x => x.w))) mine.pop();
+  const last = mine.at(-1), bare = last && last.t.filter(w => w !== ';').join(' ');
+  let ending = null;
+  if (last && ((given.fallback && same(last.t, tokens(given.fallback, L).map(x => x.w)))
+    || (given.pair && !last.level && NOTHING[L.id]?.some(x => bare === `return ${x}`)))) ending = mine.pop();
 
-  // Work out which of the player's own names stands for which variable.
-  const wanted = new Set(want.flatMap(s => s.t)), used = new Set(mine.flatMap(s => s.t));
-  const missing = LOCALS.filter(w => wanted.has(w) && !used.has(w) && !given.params.includes(w));
-  const own = [...new Set(mine.flatMap(s => s.t.filter((w, i) => /^[A-Za-z_]\w*$/.test(w) && w !== '_' && !WORDS.has(w) && !wanted.has(w) && s.t[i - 1] !== '.' && s.t[i + 1] !== '(')))];
-  const size = Math.min(missing.length, own.length);
-  const renames = [{}];
-  if (size && own.length <= 5 && missing.length <= 5) {
-    for (const names of orders(own, size)) {
-      for (const as of size < missing.length ? orders(missing, size) : [missing]) {
-        const map = Object.fromEntries(names.map((n, i) => [n, as[i]]));
-        renames.push(map);
-        if (renames.length > 600) break;
-      }
-      if (renames.length > 600) break;
-    }
+  // Work out which of the player's own names stands for which variable. Any name will do,
+  // also one the game uses for something else.
+  const wanted = new Set(want.flatMap(s => s.t));
+  const made = created(mine), targets = LOCALS.filter(w => wanted.has(w) && !given.params.includes(w));
+  const own = new Set();
+  for (const { t } of mine) t.forEach((w, i) => {
+    if (isName(w) && t[i - 1] !== '.' && !given.params.includes(w) && (made.has(w) || (!wanted.has(w) && t[i + 1] !== '('))) own.add(w);
+  });
+  const memo = new Map();
+  const attempt = map => {
+    const taken = new Set(Object.values(map));
+    const steps = mine.map(s => {
+      const t = s.t.map((w, i) => (s.t[i - 1] === '.' ? w : Object.hasOwn(map, w) ? map[w] : taken.has(w) ? `${w}?` : w));
+      const id = `${s.level}|${t.join(' ')}`;
+      if (!memo.has(id)) memo.set(id, keyed([{ ...s, t }], L)[0]);
+      return { ...memo.get(id), at: s.at };
+    });
+    const got = order(relax(steps, want, L));
+    return { map, got, pairs: match(got, want) };
+  };
+  let best = attempt({});
+  const names = [...own].slice(0, 9);
+  const moves = names.flatMap(n => targets.filter(w => w !== n).map(w => [n, w]));
+  const apply = (map, [n, w]) => ({ ...Object.fromEntries(Object.entries(map).filter(([, x]) => x !== w)), [n]: w });
+  for (let round = 0; round < 12 && best.pairs.length < want.length; round++) {
+    let better = best;
+    const consider = map => { const a = attempt(map); if (a.pairs.length > better.pairs.length) better = a; };
+    for (const m of moves) consider(apply(best.map, m));
+    // Some names only show their meaning together, like both sides of left < right.
+    if (better === best) for (let i = 0; i < moves.length; i++) for (let j = i + 1; j < moves.length; j++) if (moves[i][0] !== moves[j][0] && moves[i][1] !== moves[j][1]) consider(apply(apply(best.map, moves[i]), moves[j]));
+    if (better === best) break;
+    best = better;
   }
-  let best = null;
-  for (const map of renames) {
-    const steps = mine.map(s => ({ ...s, t: s.t.map(w => (Object.hasOwn(map, w) ? map[w] : w)) }));
-    const got = order(relax(keyed(steps, L), want, L));
-    const pairs = match(got, want);
-    if (!best || pairs.length > best.pairs.length) best = { got, pairs };
+
+  const { got, pairs, map } = best;
+  const marks = new Map(), ok = new Set(pairs.map(([i]) => i));
+  if (ending) marks.set(ending.at, 'ok');
+  got.forEach((s, i) => { if (!ok.has(i)) marks.set(s.at, 'diff'); else if (!marks.has(s.at)) marks.set(s.at, 'ok'); });
+
+  // A game name that nothing creates, while the player calls that variable something else.
+  const strange = [];
+  for (const [yours, w] of Object.entries(map)) {
+    if (made.has(w) || Object.hasOwn(map, w)) continue;
+    for (const s of mine) if (s.t.some((x, i) => x === w && s.t[i - 1] !== '.')) { strange.push({ line: s.at, name: w, yours }); marks.set(s.at, 'bad'); }
   }
 
-  const { got, pairs } = best;
-  const marks = new Map();
-  const ok = new Set(pairs.map(([i]) => i));
-  got.forEach((s, i) => { if (!ok.has(i)) marks.set(s.at, 'bad'); else if (!marks.has(s.at)) marks.set(s.at, 'ok'); });
-
-  let first = null, a = 0, b = 0;
+  const problems = [];
+  let a = 0, b = 0;
   for (const [i, j] of [...pairs, [got.length, want.length]]) {
     if (i > a || j > b) {
-      if (i > a && j > b) {
-        const indent = got[a].t.join(' ') === want[b].t.join(' ');
-        first = { kind: indent ? 'indent' : 'wrong', line: got[a].at, want: want[b].at };
-      } else if (i > a) {
-        // Too much here. If something is missing further on, this is a mix-up: the next right line belongs here.
-        first = pairs.length < want.length && j < want.length ? { kind: 'wrong', line: got[a].at, want: want[j].at } : { kind: 'extra', line: got[a].at, want: null };
-      }
-      else first = { kind: 'missing', line: a ? Math.max(...got.slice(0, a).map(s => s.at)) : -1, want: want[b].at };
-      break;
+      const mineAt = [...new Set(got.slice(a, i).map(s => s.at))].sort((x, y) => x - y), wantAt = [...new Set(want.slice(b, j).map(s => s.at))].sort((x, y) => x - y);
+      const p = { mine: mineAt, wants: wantAt, line: mineAt[0], want: wantAt[0] ?? null, after: a ? Math.max(...got.slice(0, a).map(s => s.at)) : -1 };
+      if (i > a && j > b) p.kind = got[a].t.join(' ') === want[b].t.join(' ') ? 'indent' : 'wrong';
+      // Too much here. If something is missing further on, this is a mix-up: the next right line belongs here.
+      else if (i > a) { p.kind = pairs.length < want.length && j < want.length ? 'wrong' : 'extra'; if (p.kind === 'wrong') p.want = want[j].at; }
+      else { p.kind = 'missing'; p.line = p.after; }
+      const odd = strange.find(x => mineAt.includes(x.line));
+      if (odd) Object.assign(p, { kind: 'unknown', ...odd });
+      problems.push(p);
     }
     a = i + 1; b = j + 1;
   }
-  return { pass: !first, right: pairs.length, of: want.length, marks, first };
+
+  const back = Object.fromEntries(Object.entries(map).map(([n, w]) => [w, n]));
+  const inOwnWords = n => lines[n].replace(/(?<![.\w$])[A-Za-z_]\w*/g, w => (Object.hasOwn(back, w) ? back[w] : w));
+  const repair = which => {
+    const rows = typed.split('\n'), add = new Map();
+    for (const p of problems.filter(which)) {
+      const text = p.wants.map(inOwnWords).join('\n');
+      p.mine.forEach((at, i) => { rows[at] = i ? '' : text; });
+      if (!p.mine.length) add.set(p.after, [add.get(p.after), text].filter(Boolean).join('\n'));
+    }
+    return [add.get(-1), ...rows.map((r, i) => (add.has(i) ? `${r}\n${add.get(i)}` : r))].filter(x => x !== undefined).join('\n');
+  };
+  return { pass: !problems.length, right: pairs.length, of: want.length, marks, first: problems[0] ?? null, problems, repair, inOwnWords };
 }
