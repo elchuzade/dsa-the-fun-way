@@ -163,7 +163,7 @@ export function explain(s) {
     ...loopTexts,
     'n.res': 'One answer per block. 0 means nothing bigger.',
     'n.ret': 'All done. Return the answers.',
-    'n.stack': 'An empty stack: a pile you only touch at the top.',
+    'n.stack': 'Start with an empty stack: a pile you only touch at the top.',
     'n.for': 'Loop: the penguin visits each block once.',
     'n.while': s.twice ? 'Loop: repeat while the top block is smaller than this one.' : 'Is the top block smaller than this one?',
     'n.pop': 'Take the top block off. This block is its answer.',
@@ -177,6 +177,13 @@ export function explain(s) {
   return out;
 }
 export const words = mode => (mode === 'brute' ? {} : { i: 'Position of the penguin. Positions start at 0.' });
+
+// What every variable holds right now. at: the loop counters the penguins are acting
+// out at this moment, such as { i: 1, j: 4 }. null = no value yet.
+export const values = (s, at = {}) => ({
+  numbers: NUMS, answer: s.res.map(x => x ?? 0),
+  ...(s.mode === 'brute' ? { i: at.i ?? null, j: at.j ?? null } : { i: at.i ?? Math.min(s.i, N - 1), stack: s.stack }),
+});
 
 // The right next move in the smart approach. Played to the end it gives the full code
 // that a player can then try to write from memory.

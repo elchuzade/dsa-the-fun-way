@@ -17,6 +17,8 @@
 //   explain(state)  -> { line key: 'what this line does' }  shown when a line of the
 //                      enlarged code is tapped. Write for someone new to DSA.
 //   words(mode)     optional: { variable: 'what it holds' }, on top of those in explain.js
+//   values(state, at) -> { variable: what it holds now }  null = no value yet; at = the
+//                      loop counters from api.beat. Arrays and a Map are written out.
 //   hint(state)     -> one line of guidance
 //   state.warn      optional: truthy when the last move went the wrong way; lights up Undo
 //   counter(state)  -> { label, value }
@@ -30,7 +32,8 @@
 // The view builds the room from js/engine3d and is loaded when a room is opened.
 //   api.act(action) -> true if accepted;  api.say(text) shows a message
 //   api.beat({ lit, notes, after }) lights the lines being acted out and writes
-//   live values behind loops ('# i = 1'); after = the move is over, stepping on
+//   live values behind loops ('# i = 1'); after = the move is over, stepping on;
+//   pending = the move is still being acted out, so the values are those from before it
 //
 // The engine keeps the list of accepted actions. Undo, save and resume all
 // work by replaying that list through apply(), so rooms get them for free.

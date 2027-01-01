@@ -1,5 +1,7 @@
 // The projector: shows the code the room hands it, and marks what just changed.
 // Tapped, it opens full screen; there every line can be tapped for an explanation.
+// A strip under the code shows what every variable holds right now. A tapped variable is
+// followed: its value stays in view and changes with every move.
 // On a computer it has its own column next to the room, so it is always open.
 
 import { h, desk, wording } from './dom.js';
@@ -24,6 +26,10 @@ function highlight(t, mark, vars) {
   return out + (comment ? `<i class="com">${esc(comment)}</i>` : '');
 }
 
+// A value the way it is written in most languages: [1, 2], {12: 0}.
+const show = v => (v instanceof Map ? `{${[...v].map(([k, x]) => `${k}: ${x}`).join(', ')}}`
+  : Array.isArray(v) ? `[${v.join(', ')}]` : v === null || v === undefined ? '–' : String(v));
+
 export function createProjector(root) {
   const title = root.querySelector('.p-title');
   const ctx = root.querySelector('.p-ctx');
@@ -36,11 +42,15 @@ export function createProjector(root) {
 
   const panel = root.querySelector('.p-why');
   const closeBtn = root.querySelector('.p-close');
+  const strip = root.querySelector('.p-vars');
+  let words = {};             // variable -> what it is for
+  let inputs = [];            // the names the function is given
+  let held = {};              // variable -> its value now, written out
   let vars = new Set();
   let question = '';
   let explain = () => null;   // (line or context index) -> { text, parts }
   let byKey = new Map();      // line key -> the line on screen
-  let picked = null;          // { k, v }: the tapped line and, if one was hit, the variable
+  let picked = null;          // { k, v }: the tapped line and, if one was hit, the variable. Only v: followed
 
   // Scroll so all the marked lines show; if they cannot all fit, the first one wins.
   const reveal = (first, last) => { for (const d of [last, first]) d?.scrollIntoView({ block: 'nearest' }); };
@@ -55,31 +65,66 @@ export function createProjector(root) {
 
   function open() {
     root.classList.add('big');
-    pick(null);
+    pick(picked);
     closeBtn.focus({ preventScroll: true });
   }
   function close() {
     if (desk.matches) return;
-    pick(null);
+    follow(picked?.v);
     root.classList.remove('big');
     code.scrollLeft = 0;
+  }
+
+  // Keep one variable in view while the game goes on.
+  const follow = v => pick(v ? { v } : null);
+
+  // The variables in the code so far, those the function is given last.
+  function names() {
+    const out = new Set();
+    for (const l of byKey.values()) for (const w of l.t.split(mark)[0].match(/[A-Za-z_]\w*/g) ?? []) if (vars.has(w) && !inputs.includes(w)) out.add(w);
+    return [...out, ...inputs];
+  }
+
+  function paintStrip(moved = new Set()) {
+    let all = names();
+    const v = picked?.v;
+    // The small projector has one line: the followed variable comes first.
+    if (v && !isBig()) all = [v, ...all.filter(n => n !== v)];
+    strip.replaceChildren(...all.map(n => {
+      const b = h('button', 'var' + (n === v ? ' on' : '') + (moved.has(n) ? ' up' : ''));
+      b.dataset.n = n;
+      b.dataset.track = 'variable';
+      b.setAttribute('aria-pressed', String(n === v));
+      b.append(h('span', '', n), h('b', '', held[n] ?? '–'));
+      return b;
+    }));
+  }
+
+  function paintRow(dt, name, moved) {
+    const none = (held[name] ?? '–') === '–';
+    dt.replaceChildren(name, h('span', 'val' + (none ? ' none' : '') + (moved ? ' up' : ''), none ? 'no value yet' : `= ${held[name]}`));
   }
 
   // Highlight the tapped line (with the block it opens) and say what it does.
   function pick(next) {
     picked = next;
     const base = k => (k ?? '').split('~')[0];
-    const all = rows(), hits = next ? all.filter(d => base(d.dataset.k) === next.k) : [];
-    if (next && !hits.length) return pick(null);       // that line is gone
+    const all = rows(), hits = next?.k ? all.filter(d => base(d.dataset.k) === next.k) : [];
+    if (next?.k && !hits.length) return follow(next.v);       // that line is gone
     all.forEach(d => {
       d.classList.toggle('sel', hits.includes(d));
       d.classList.remove('inside');
       d.querySelectorAll('.v').forEach(v => v.classList.toggle('same', !!next?.v && v.dataset.v === next.v));
     });
-    root.classList.toggle('asking', !!next);
+    root.classList.toggle('asking', !!next?.k);
+    paintStrip();
     panel.replaceChildren();
     if (!next) {
-      panel.append(h('p', 'tip', wording(byKey.size ? 'Tap any line to see what it does.' : 'Move something in the room first. Then tap a line here to see what it does.')));
+      panel.append(h('p', 'tip', wording(byKey.size ? 'Tap any line to see what it does. Tap a variable to follow its value.' : 'Move something in the room first. Then tap a line here to see what it does.')));
+      return;
+    }
+    if (!next.k) {
+      panel.append(card([{ code: next.v, name: next.v, text: words[next.v] }], next.v));
       return;
     }
     const last = hits[hits.length - 1], depth = d => d.textContent.search(/\S/);
@@ -91,20 +136,26 @@ export function createProjector(root) {
     // The tapped variable comes first.
     const mine = p => !!next.v && p.name === next.v;
     const parts = [...why.parts.filter(mine), ...why.parts.filter(p => !mine(p) && !p.quiet)];
-    if (parts.length) {
-      const dl = h('dl');
-      for (const p of parts) {
-        const row = h('div', mine(p) ? 'on' : '');
-        row.append(h('dt', '', p.code), h('dd', '', p.text));
-        dl.append(row);
-      }
-      panel.append(dl);
-    }
+    if (parts.length) panel.append(card(parts, next.v));
     panel.scrollTop = 0;
     hits[0].scrollIntoView({ block: 'nearest' });
   }
 
+  // One row per part of the line; a variable also shows what it holds.
+  function card(parts, v) {
+    const dl = h('dl');
+    for (const p of parts) {
+      const row = h('div', v && p.name === v ? 'on' : ''), dt = h('dt', '', p.code);
+      if (p.name && p.code === p.name) { dt.dataset.n = p.name; paintRow(dt, p.name); }
+      row.append(dt, h('dd', '', p.text));
+      dl.append(row);
+    }
+    return dl;
+  }
+
   root.addEventListener('click', e => {
+    const chosen = e.target.closest('.var')?.dataset.n;
+    if (chosen) { follow(picked?.v === chosen ? null : chosen); strip.scrollLeft = 0; return; }
     if (!isBig()) { open(); return; }
     if (e.target.closest('.p-close')) { close(); return; }
     const row = e.target.closest('.ln[data-k]');
@@ -121,13 +172,16 @@ export function createProjector(root) {
   });
 
   return {
-    // { title, ctx: [lines], question, comment, vars: [names], explain }
+    // { title, ctx: [lines], question, comment, words: { variable: meaning }, inputs: [names], explain }
     reset(meta) {
       prev = new Map();
       shown = new Map();
       mark = meta.comment;
       title.textContent = meta.title;
-      vars = new Set(meta.vars);
+      words = meta.words;
+      inputs = meta.inputs;
+      held = {};
+      vars = new Set(Object.keys(words));
       question = meta.question;
       explain = meta.explain;
       byKey = new Map();
@@ -179,7 +233,8 @@ export function createProjector(root) {
       }
       prev = new Map(lines.map(l => [l.k, l.t]));
       byKey = new Map(lines.map(l => [l.k, l]));
-      if (isBig()) pick(desk.matches ? null : picked);      // next to the room, a move goes first
+      // Next to the room the running lines stand out after a move, so only a variable stays picked.
+      if (isBig() && !desk.matches) pick(picked); else follow(picked?.v);
       // Wordier languages have longer lines: shrink the type a little so they fit.
       // Loops leave room for a live comment.
       const longest = Math.max(0, ...lines.map(l => l.t.length + (l.loop ? mark.length + (l.node?.op === 'while' && !l.t.startsWith(' ') ? 23 : 8) : 0)));
@@ -223,6 +278,15 @@ export function createProjector(root) {
       }
       shown = now;
       reveal(first, last);
+    },
+
+    // What every variable holds now: { name: value }
+    values(now) {
+      const before = held, moved = new Set();
+      held = Object.fromEntries(Object.entries(now).map(([n, v]) => [n, show(v)]));
+      for (const n of Object.keys(held)) if (n in before && before[n] !== held[n]) moved.add(n);
+      paintStrip(moved);
+      for (const dt of panel.querySelectorAll('dt[data-n]')) paintRow(dt, dt.dataset.n, moved.has(dt.dataset.n));
     },
 
     // Point at a line the player's move contradicts.

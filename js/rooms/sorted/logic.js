@@ -206,6 +206,13 @@ export function explain(s) {
   };
 }
 
+// What every variable holds right now. at: the loop counters the penguins are acting
+// out at this moment, such as { i: 1, j: 4 }. null = no value yet.
+export const values = (s, at = {}) => ({
+  numbers: NUMS, target: TARGET,
+  ...(s.mode === 'brute' ? { i: at.i ?? null, j: at.j ?? null } : { left: s.left, right: s.right, total: s.total }),
+});
+
 // The right next move in the smart approach. Played to the end it gives the full code
 // that a player can then try to write from memory.
 export const next = s => (s.left === null ? { t: 'wake', who: 'left' }

@@ -27,11 +27,12 @@ export function initial(mode) {
   return {
     mode,
     order: NUMS.map((_, i) => i),     // which block (by starting place) stands where
-    checks: 0, swapped: false, warn: null, solved: false, last: null,
+    checks: 0, swapped: false, temp: null,      // temp: the number kept safe in the last swap
+    warn: null, solved: false, last: null,
     i: 0, j: 0,
     final: [],                        // places that already hold the right block
     // quicksort only
-    lo: 0, hi: N - 1, pivot: false, todo: [],
+    lo: 0, hi: N - 1, pivot: false, pivotNum: null, todo: [],
     seen: { pivot: false, place: false, left: false, right: false, base: false },
   };
 }
@@ -40,12 +41,13 @@ export const solved = s => s.solved;
 export const counter = s => ({ label: 'checks', value: s.checks });
 export const at = (s, k) => NUMS[s.order[k]];
 
-const swap = (s, a, b) => { [s.order[a], s.order[b]] = [s.order[b], s.order[a]]; };
+const swap = (s, a, b) => { s.temp = at(s, a); [s.order[a], s.order[b]] = [s.order[b], s.order[a]]; };
 
 export function apply(prev, a) {
   if (prev.solved) return { reject: null };
   if (prev.warn) return { reject: 'That last move went wrong. Tap Undo to take it back.' };
   const s = structuredClone(prev);
+  s.temp = null;
   const r = s.mode === 'brute' ? bubble(s, a) : quick(s, a);
   if (!r.fx) return r;
   s.last = a;
@@ -78,6 +80,7 @@ function quick(s, a) {
   if (a.t === 'pivot') {
     if (s.pivot) return { reject: null };
     s.pivot = s.seen.pivot = true;
+    s.pivotNum = at(s, s.hi);
     return { fx: { pivot: true } };
   }
   if (!s.pivot) return { reject: 'There is nothing to compare with yet. Tap the crate to pick a pivot.' };
@@ -110,7 +113,7 @@ function descend(s, fx) {
     const [lo, hi, side] = s.todo.pop();
     s.seen[side] = true;
     if (lo < hi) {
-      Object.assign(s, { lo, hi, i: lo, j: lo, pivot: false });
+      Object.assign(s, { lo, hi, i: lo, j: lo, pivot: false, pivotNum: null });
       fx.call = side;
       return;
     }
@@ -241,6 +244,13 @@ export function explain(s) {
   };
 }
 export const words = mode => (mode === 'brute' ? { i: 'How many walks are done.' } : {});
+
+// What every variable holds right now. at: the loop counters the penguins are acting
+// out at this moment, such as { i: 1, j: 4 }. null = no value yet.
+export const values = s => ({
+  numbers: s.order.map(k => NUMS[k]), i: s.i, temp: s.temp,
+  ...(s.mode === 'brute' ? { j: s.j } : { j: Math.min(s.j, s.hi), split: s.i, start: s.lo, end: s.hi, pivot: s.pivotNum }),
+});
 
 // The right next move in the smart approach. Played to the end it gives the full code
 // that a player can then try to write from memory.

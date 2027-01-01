@@ -75,9 +75,9 @@ export async function mount(host, api, mode) {
   }
 
   // Light the lines being acted out, with the live values of i and j beside the loops.
-  function beat(lit, after = false) {
+  function beat(lit, after = false, pending = false) {
     const j = quick ? Math.min(s.j, s.hi) : s.j;
-    api.beat({ lit, after, notes: { 's.fori': `i = ${s.i}`, 's.forj': `j = ${j}`, 's.forj2': `j = ${j}`, 'q.for': `j = ${j}`, 'q.i': `split = ${s.i}` } });
+    api.beat({ lit, after, pending, notes: { 's.fori': `i = ${s.i}`, 's.forj': `j = ${j}`, 's.forj2': `j = ${j}`, 'q.for': `j = ${j}`, 'q.i': `split = ${s.i}` } });
   }
 
   // Run fn once the penguins have landed.
@@ -146,7 +146,7 @@ export async function mount(host, api, mode) {
       clearTimeout(timer);
       then = null; drag = hover = -1;
       row.arrange(s.order, !first);
-      if (quick) { crate.ready = !s.pivot && !s.solved; crate.set(s.pivot ? at(s, s.hi) : null, fx.pivot); }
+      if (quick) { crate.ready = !s.pivot && !s.solved; crate.set(s.pivotNum, fx.pivot); }
       paint();
 
       if (!fx.swap && !fx.leave && !fx.place) {                                  // opened, undone, or a pivot was picked
@@ -162,7 +162,7 @@ export async function mount(host, api, mode) {
       birds.forEach(p => { if (traded) p.hopTo(p.object.position.clone().setY(BLOCK), { ms: 400, hop: .6 }); });
       beat(fx.place ? ['q.place'] : quick
         ? (fx.swap ? ['q.if', 'q.swap', 'q.inc'] : ['q.if', 'q.stay'])
-        : (fx.swap ? ['s.if', 's.swap'] : ['s.if', 's.stay']));
+        : (fx.swap ? ['s.if', 's.swap'] : ['s.if', 's.stay']), false, !!fx.place);
       if (s.warn) { if (fx.leave) stand(true); return; }
       timer = setTimeout(() => {
         stand(true);

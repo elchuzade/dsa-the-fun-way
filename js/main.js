@@ -91,6 +91,15 @@ const countText = (room, state) => {
 
 let rendering = false;
 
+// What every variable holds at this moment of the act, for the strip under the code.
+function showValues(b) {
+  const at = {};
+  for (const note of Object.values(b?.notes ?? {})) {
+    for (const [, name, v] of note.matchAll(/(\w+) = ([^\s,]+)/g)) at[name] = v === '–' ? null : +v;
+  }
+  projector.values(cur.room.values(b?.pending ? cur.before ?? cur.state : cur.state, at));
+}
+
 function refresh(opts = {}, fx = {}) {
   const { room, state, view, rec } = cur;
   cur.beat = null;
@@ -99,6 +108,7 @@ function refresh(opts = {}, fx = {}) {
   rendering = false;
   projector.paint(render(room.code(state, cur.beat ?? {}), lang(), metaOf(room, cur.mode)), opts);
   if (cur.beat) projector.mark(cur.beat, opts);
+  showValues(cur.beat);
   setHint(room.hint(state));
   counterEl.textContent = countText(room, state);
   undoBtn.disabled = rec.history.length === 0;
@@ -118,6 +128,7 @@ const api = {
     if (rendering) return;            // refresh() paints it
     projector.update(render(cur.room.code(cur.state, b), lang(), metaOf(cur.room, cur.mode)));
     projector.mark(b);
+    showValues(b);
   },
   act(action) {
     if (!cur) return false;
@@ -131,6 +142,7 @@ const api = {
     if (!cur.played) { cur.played = true; track('dsa_played', about()); }
     cur.rec.history.push(action);
     const had = cur.state.warn;
+    cur.before = cur.state;
     cur.state = r.state;
     const won = cur.room.solved(cur.state);
     if (won) { cur.rec.solved = true; cur.rec.count = countText(cur.room, cur.state); track('dsa_solved', { ...about(), result: cur.rec.count }); }
@@ -160,7 +172,8 @@ async function enter(room, mode) {
   playEl.style.setProperty('--room-min', mode.room + 'px');
   const words = wordsFor(room, mode);
   projector.reset({
-    vars: Object.keys(words),
+    words,
+    inputs: Object.keys(meta.inputs),
     question: room.question,
     explain: at => (at === 'ask' ? explainQuestion() : typeof at === 'number' ? explainContext(at, meta.inputs, words) : explainLine(at, L, room.explain(cur.state), words)),
     title: signature(meta, L),

@@ -165,7 +165,7 @@ export function summary(s) {
 export function explain(s) {
   if (s.mode === 'brute') return bruteExplain();
   return {
-    seen: 'An empty hash map: the wall. It finds any number in one look.',
+    seen: 'Start with an empty hash map: the wall. It finds any number in one look.',
     for: 'Loop: the penguin visits each block once.',
     p: 'Which number does this block need?',
     if: 'Is that number already on the wall?',
@@ -174,6 +174,21 @@ export function explain(s) {
   };
 }
 export const words = mode => (mode === 'brute' ? {} : { i: 'Position of the penguin. Positions start at 0.' });
+
+// What every variable holds right now. at: the loop counters the penguins are acting
+// out at this moment, such as { i: 1, j: 4 }. null = no value yet.
+export function values(s, at = {}) {
+  const out = { numbers: NUMS, target: TARGET };
+  if (s.mode === 'brute') return { ...out, i: at.i ?? null, j: at.j ?? null };
+  const i = at.i ?? Math.min(s.i, N - 1);
+  return {
+    ...out, i, current: NUMS[i],
+    // The block just stored still has its partner until the penguin steps on.
+    partner: i < s.i ? TARGET - NUMS[i] : s.partner,
+    seen: new Map(Object.entries(s.seen).sort((a, b) => a[1] - b[1])),      // in the order they were stored
+    found: s.solved || null,
+  };
+}
 
 // The right next move in the smart approach. Played to the end it gives the full code
 // that a player can then try to write from memory.

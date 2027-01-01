@@ -71,9 +71,9 @@ export async function mountPairs(host, api, game) {
 
   // Light up the lines the penguins are acting out, and count in their comments.
   // Before its first step along a row, j has no value yet.
-  function beat(lit, after = false) {
+  function beat(lit, after = false, pending = false) {
     const j = at.j === at.i ? '–' : at.j;
-    api.beat({ after, lit, notes: { 'b.fori': `i = ${at.i}`, 'b.forj': `j = ${j}`, 'b.forj2': `j = ${j}` } });
+    api.beat({ after, lit, pending, notes: { 'b.fori': `i = ${at.i}`, 'b.forj': `j = ${j}`, 'b.forj2': `j = ${j}` } });
   }
 
   function clear() {
@@ -149,7 +149,7 @@ export async function mountPairs(host, api, game) {
       busy = true; testing = [i, j];
       put(i, j, true);
       paint();
-      beat(LINES.inner);
+      beat(LINES.inner, false, true);
       mid = V(Math.max(-2.2, Math.min(2.2, (row.x(i) + row.x(j)) / 2)), 2.75, 0);
       bubble.className = 'l3 bubble3';
       bubble.textContent = asking;

@@ -132,7 +132,7 @@ button { font: inherit; color: inherit; }
 /* tall enough for the room's finished code, so the whole answer is visible */
 #proj-wrap {
   box-sizing: content-box; padding-top: env(safe-area-inset-top);
-  height: clamp(132px, calc(var(--lines, 8) * 19.5px + 40px), calc(100dvh - var(--room-min, 320px) - 160px));
+  height: clamp(132px, calc(var(--lines, 8) * 19.5px + 70px), calc(100dvh - var(--room-min, 320px) - 138px));
 }
 
 #hint {
@@ -212,6 +212,30 @@ button { font: inherit; color: inherit; }
 .ln.lit .note { color: var(--amber); font-weight: 700; }
 .ln .note.up { animation: noteup .45s; }
 @keyframes noteup { 0% { transform: translateY(8px); opacity: 0; } 60% { transform: translateY(-2px); } }
+
+/* what every variable holds now */
+.p-vars {
+  flex: none; display: flex; gap: 6px; padding: 3px 10px 5px; overflow-x: auto;
+  border-top: 1px solid #1d2244; scrollbar-width: none;
+}
+.p-vars::-webkit-scrollbar { display: none; }
+.var {
+  flex: none; display: flex; gap: 6px; max-width: 100%; padding: 2px 8px;
+  border: 1px solid #262d58; border-radius: 8px; background: #0e1124;
+  font: 12px/1.45 var(--mono); color: var(--dim); text-align: left; cursor: pointer;
+}
+.var b { font-weight: 700; color: #dbe3ff; }
+.var.on { border-color: var(--amber); background: rgba(255, 200, 87, .16); }
+.var.on span { color: var(--amber); }
+.var.up b, .p-why .val.up { animation: valup .7s; }
+@keyframes valup { 0%, 40% { color: var(--amber); } }
+.p-why .val { margin-left: 1ch; color: var(--ink); }
+.p-why .val.none { color: var(--dim); font-weight: 400; }
+#projector.big .p-vars { flex-wrap: wrap; max-height: 30%; overflow: hidden auto; padding: 8px 8px 0; }
+#projector.big .var { padding: 5px 9px; font-size: 13px; }
+#projector.big .var b { overflow-wrap: anywhere; }
+.p-why dl:first-child { margin: 0; }
+.p-why dl:first-child div { border-top: 0; }
 
 #projector.big {
   position: fixed; inset: 0; z-index: 50; height: auto;
