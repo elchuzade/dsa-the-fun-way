@@ -52,19 +52,19 @@ export async function mount(host, api, mode) {
   const setupAct = () => (s.pick === null ? { t: 'pick', at: s.lo + Math.floor(Math.random() * (s.hi - s.lo + 1)) }
     : !s.flipped ? { t: 'flip' } : { t: 'pivot' });
   const swapAct = () => (setup() ? setupAct() : checked() ? { t: 'place' } : { t: 'swap' });
-  // A step that has to come next: who takes it, and the block it goes to.
+  // A step that has to come next: who takes it, the block it goes to and the one it is on.
   const step = () => {
     switch (due(s)) {
       case 'split': return { who: pi, to: s.lo };
-      case 'inc': return { who: pi, to: s.i + 1 };
+      case 'inc': return { who: pi, to: s.i + 1, on: s.i };
       case 'j': return { who: pj, to: quick ? s.lo : 0 };
-      case 'step': return { who: pj, to: s.j + 1 };
-      case 'i': return { who: pj };
+      case 'step': return { who: pj, to: s.j + 1, on: s.j };
+      case 'i': return { who: pj, on: s.j ?? undefined };
       case 'call': return { who: crate };
       default: return null;
     }
   };
-  const tick = thing => { const d = step(); if (d.who === thing || (d.to !== undefined && d.to === thing)) api.act({ t: 'tick' }); else api.say(hint(s)); };
+  const tick = thing => { const d = step(); if ([d.who, d.to, d.on].includes(thing)) api.act({ t: 'tick' }); else api.say(hint(s)); };
   const movable = k => !s.solved && !busy() && !s.warn && !step() && (setup()
     ? s.pick !== null && (k === s.hi || (!s.flipped && k === s.pick))
     : quick ? k === (checked() ? s.hi : s.j)
@@ -105,7 +105,7 @@ export async function mount(host, api, mode) {
   NUMS.forEach((_, id) => {
     const b = row.blocks[id], place = () => s.order.indexOf(id);
     stage.grab({
-      object: b, centre: () => b.position.clone().add(V(0, .45, .4)), radius: 27, lift: .5,
+      object: b, centre: () => b.position.clone().add(V(0, .45, .4)), radius: 32, lift: .5,
       enabled: () => movable(place()),
       onTap: () => api.act(swapAct()),
       onBlocked: () => {
@@ -113,6 +113,8 @@ export async function mount(host, api, mode) {
         if (s.warn) api.act({ t: 'swap' });
         else if (step()) tick(place());
         else if (setup()) api.say(hint(s));
+        // The block after j: walking on, if that is the right thing to do here.
+        else if (quick && !checked() && place() === s.j + 1 && at(s, s.j) >= at(s, s.hi)) api.act({ t: 'leave' });
         else if (quick) api.say(checked() ? `Every block is compared. Now ${at(s, s.hi)} goes to the split-penguin.` : `The j-penguin is standing on ${at(s, s.j)}. Decide about that block.`);
         else api.say(`Only neighbours are compared. The j-penguin is at ${at(s, s.j)} and ${at(s, s.j + 1)}.`);
       },

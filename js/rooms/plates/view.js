@@ -80,7 +80,7 @@ export async function mount(host, api, mode) {
     onBlocked: () => {
       if (s.solved || busy()) return;
       if (s.warn) api.act({ t: 'push' });
-      else if (due(s)) { if (due(s) === 'i' && k === (s.i ?? -1) + 1) api.act({ t: 'tick' }); else api.say(hint(s)); }
+      else if (due(s)) { if (due(s) === 'i' && (k === s.i || k === (s.i ?? -1) + 1)) api.act({ t: 'tick' }); else api.say(hint(s)); }
       else if (s.stack.includes(k)) api.say('Only the block on top of the stack can come off.');
       else if (k > s.i) api.say('One at a time, in order. The penguin is standing on the next block.');
       else api.say(`${NUMS[k]} has already found its next bigger number: ${s.res[k]}.`);

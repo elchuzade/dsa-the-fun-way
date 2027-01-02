@@ -97,8 +97,9 @@ export async function mountPairs(host, api, game) {
     } else tap('i', 'answer');
   } });
   row.blocks.forEach((_, k) => stage.grab({
-    centre: () => row.spot(k).add(V(0, .45, .4)), radius: 24,
-    onTap: () => { if (k === goal()) tap(due(s)); else if (k === s.at.i || k === s.at.j) tap('test'); else tap(); },
+    centre: () => row.spot(k).add(V(0, .45, .4)), radius: 32,
+    // The block a penguin stands on and the one it goes to count as the penguin.
+    onTap: () => { if (k === goal() || (due(s) === 'j' && k === col.j) || (due(s) === 'i' && k === col.i)) tap(due(s)); else if (k === s.at.i || k === s.at.j) tap('test'); else tap(); },
   }));
 
   return {

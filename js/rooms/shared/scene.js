@@ -88,6 +88,12 @@ export async function mount(host, api, mode, room) {
       const spot = k => (f.w.items[k] ?? f.w.birds[k])?.at;
       const other = f.want.find(k => near(spot(k), spot(id)));
       if (other) id = other;
+      else {
+        // A penguin that steps to the wanted block may be tapped too, or the block it is on.
+        const to = spot(f.want[0]), after = all[all.indexOf(f) + 1];
+        const walks = Object.entries(f.w.birds).some(([b, now]) => now && after && near(after.w.birds[b]?.at, to) && !near(now.at, to) && (b === id || near(now.at, spot(id))));
+        if (walks) id = f.want[0];
+      }
     }
     api.act({ t: id });
   }

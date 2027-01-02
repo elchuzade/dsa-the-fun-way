@@ -255,6 +255,9 @@ class Stage {
     this.look.copy(look);
     this.eye.copy(look).addScaledVector(back, hi);
     this.aim();
+    // Reach is given for a phone, where a block is about 47 px apart from the next one.
+    // On a bigger screen everything is drawn larger, so the reach grows with it.
+    this.zoom = Math.max(1, (this.toScreen(V(.5))[0] - this.toScreen(V(-.5))[0]) / 47);
   }
 
   aim() {
@@ -357,7 +360,7 @@ class Stage {
   //
   // grab({ object, centre(), radius, hit(x, y), lift, enabled(), onBlocked(), onTap(),
   //        pick(point, x, y), onStart(), onHover(target), onDrop(target), onEnd(), back() })
-  // centre() is the middle of the object in the room; radius is its reach in px.
+  // centre() is the middle of the object in the room; radius is its reach in px on a phone.
   // Instead of centre, hit(x, y) may say whether a point on screen touches it.
   // While held, the object slides over the ice under the thumb, a little lifted.
   // If onDrop does not return true, back() sends it home.
@@ -378,7 +381,7 @@ class Stage {
           const p = g.centre();
           if (!p) continue;
           const [sx, sy] = this.toScreen(p);
-          k = Math.hypot(sx - x, sy - y) / g.radius;
+          k = Math.hypot(sx - x, sy - y) / (g.radius * (this.zoom ?? 1));
         }
         if (k < score) { score = k; best = g; }
       }

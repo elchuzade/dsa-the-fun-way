@@ -83,7 +83,7 @@ export async function mount(host, api, mode) {
   }
   // A tap on a penguin's block, or on the block it steps to next, counts as a tap on it.
   row.blocks.forEach((b, i) => stage.grab({
-    centre: () => row.spot(i).add(V(0, .45, .4)), radius: 24,
+    centre: () => row.spot(i).add(V(0, .45, .4)), radius: 32,
     onTap: () => {
       if (s.solved) return;
       const near = ['left', 'right'].filter(who => i === pos(who) || (s[who] !== null && i === inward(who)));
