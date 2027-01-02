@@ -1,5 +1,5 @@
 // "Write it from memory": an empty function the player fills in. It is compared line by line
-// with the finished code of the room (engine/check.js). JavaScript and TypeScript also run on
+// with the finished code of the room (engine/check.js). JavaScript, TypeScript and Python also run on
 // real inputs (engine/run.js), and then only the results count. Nothing typed leaves the device.
 
 import { h, wording } from './dom.js';
@@ -121,14 +121,17 @@ export function createWriter(root, { sfx }) {
       slow: `The answers are right, but it is slow: in a row of ${runs.big[0].length} blocks it looks at a number ${r.reads.toLocaleString('en')} times. The ${runs.usual} way needs ${r.usual.toLocaleString('en')}.`,
       memory: `The answers are right, but it keeps an extra list. The ${runs.usual} way needs no extra memory.`,
     }[objection];
-    if (r.syntax) return `It cannot start: ${r.error.replace(/^\w+: /, '')}.`;
+    const fault = `${/^(Key|Assertion)Error|^\w+$/.test(r.error ?? '') ? r.error : r.error?.replace(/^\w+: /, '').replace(/^Maximum call stack.*/, 'the function calls itself too many times')}${r.line === null || r.line === undefined ? '' : ` (line ${r.line + 1})`}`;
+    if (r.syntax) return `It cannot start: ${fault}.`;
     const args = r.i < 0 ? 'a long row' : runs.inputs[r.i].map((v, k) => `${runs.params[k]} = ${JSON.stringify(v).replace(/,/g, ', ')}`).join(', ');
-    if (r.endless) return `With ${args} it never stops.`;
-    if (r.error) return `With ${args} it stops with an error: ${r.error.replace(/^\w+: /, '')}.`;
+    const why = runs.why[r.i], score = `${r.passed} of ${runs.inputs.length} tests pass.${r.i > 0 && why ? ` Missed edge case: ${why}.` : ''}`;
+    const tell = what => (r.i < 0 ? [`With ${args} ${what}`] : [score, `With ${args} ${what}`]);
+    if (r.endless) return r.i > 0 ? tell('it never stops.') : [`With ${args} it never stops.`];
+    if (r.error) return tell(`it stops with an error: ${fault}.`);
     const sorts = runs.shape === 'range';
-    if (r.want !== null) return `With ${args} it ${sorts ? 'leaves' : 'returns'} ${r.got}. It should ${sorts ? 'be' : 'return'} ${r.want}.`;
-    const twice = r.got.match(/^\[(\d+), (\d+)\]$/);
-    return `An interviewer may ask: what if no pair works? With ${args} it returns ${r.got}${twice && twice[1] === twice[2] ? ', the same block twice' : ''}. It should return an empty list.`;
+    if (r.want !== null) return tell(`it ${sorts ? 'leaves' : 'returns'} ${r.got}, not ${r.want}.`);
+    const twice = r.got.match(/^[[(](\d+), (\d+)[\])]$/);
+    return tell(`it returns ${r.got}${twice && twice[1] === twice[2] ? ', the same block twice' : ''}. It should return ${runs.strict ? 'an empty list' : 'nothing or an empty list'}.`);
   }
 
   // Compare, and run the code if this language allows it.
@@ -138,7 +141,9 @@ export function createWriter(root, { sfx }) {
     let ran = null;
     if (job.runs) {
       checkBtn.disabled = hintBtn.disabled = true;
+      const wait = setTimeout(() => { if (mine === turn) say('', 'Running the tests…'); }, 250);
       ran = await judge(bodyOf(area.value, job.L, job.given), found, job.runs);
+      clearTimeout(wait);
       checkBtn.disabled = hintBtn.disabled = false;
       if (mine !== turn || !job) return null;
     }
@@ -168,14 +173,14 @@ export function createWriter(root, { sfx }) {
       sfx.win();
       area.blur();
       say('good', h('h2', '', found.pass ? 'You wrote it from memory' : 'Your code works'),
-        ...(ran?.ok ? [`It gave the right answer for all ${job.runs.inputs.length} test rows${found.pass ? '' : ', written your own way'}.`] : []),
+        ...(ran?.ok ? [`It passes all ${job.runs.inputs.length} tests, ${job.runs.edge - 1} of them edge cases${found.pass ? '' : ', written your own way'}.`] : []),
         n ? `With ${n} ${n === 1 ? 'hint' : 'hints'}. Try it once more without.` : 'No hints. You know this one.');
       job.won(n);
     } else {
       sfx.bad();
       const what = first && !ran?.objection ? [describe(first)] : [];
-      if (ran) say('bad', ...what, story(ran));
-      else say('bad', ...what, `${found.right} of ${found.of} steps match. The game cannot run ${job.L.name}, so a different solution that works may not match.`);
+      if (ran) say('bad', ...what, ...[story(ran)].flat());
+      else say('bad', ...what, `${found.right} of ${found.of} steps match. ${job.runs ? 'Your code could not be run here' : `The game cannot run ${job.L.name}`}, so a different solution that works may not match.`);
     }
     buttons();
   }
@@ -187,7 +192,7 @@ export function createWriter(root, { sfx }) {
     if (!x) return;
     if (x.ok) { run(); return; }
     const first = x.first ?? x.found.first;
-    if (!first) { say('bad', story(x.ran)); return; }
+    if (!first) { say('bad', ...[story(x.ran)].flat()); return; }
     const what = describe(first), { want, kind } = first;
     if (want === null || kind === 'indent' || kind === 'unknown') { say('bad', what); return; }
     const line = job.lines[want];
@@ -222,7 +227,7 @@ export function createWriter(root, { sfx }) {
     if (k === 'in' || k === 'out') shift(k === 'out'); else insert(k);
   });
 
-  const intro = () => say('', job.runs ? 'Write the body of the function your own way. Check runs it on real numbers.' : 'Write the body of the function. Your own variable names are fine.');
+  const intro = () => say('', job.runs ? 'Write the body of the function your own way. Check runs it on real numbers, edge cases included.' : 'Write the body of the function. Your own variable names are fine.');
 
   return {
     // { lines: render() output, L, given, runs: what judge() needs or false, draft, hints, explain(line), save(text), hint(), restart(), won(hints) }

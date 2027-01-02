@@ -3,7 +3,8 @@
 A 3D puzzle game for the browser, on phones and computers, that teaches data structures and algorithms.
 You move penguins and ice blocks around a room, and the matching code writes itself
 on the projector next to it, in any of 10 languages. Once you have solved a room the smart
-way, you can try to write its code from memory.
+way, you can try to write its code from memory. Python, JavaScript and TypeScript are run on
+tests with edge cases; the other languages are compared with the game's solution.
 
 **Play it: https://elchuzade.com/dsa-the-fun-way**
 
@@ -25,6 +26,7 @@ python3 -m http.server 4173
 - `js/rooms/` the rooms. `index.js` explains how to add one.
 - `js/engine/` code generation, projector, saving, sound, anonymous usage counts
 - `js/engine3d/` the 3D scene and its objects, built on Three.js (`js/vendor/three`, MIT)
+- `js/vendor/micropython` runs typed Python in the browser (MIT)
 - `art/` the penguin's Blender file and the script that models it
 - `sw.js` offline support. Raise `VERSION` whenever a file changes.
 - `deploy.sh` puts it online, `LINKING.md` explains how the portfolio shows it

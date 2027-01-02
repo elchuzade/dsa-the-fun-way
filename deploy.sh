@@ -4,7 +4,7 @@
 # Bump VERSION in sw.js first when files changed. Run: sh deploy.sh
 set -e
 cd "$(dirname "$0")"
-PATH="$HOME/.local/node/bin:$PATH"
+for d in "$HOME"/.local/node*/bin; do PATH="$d:$PATH"; done
 OUT=.deploy                       # what gets uploaded; rebuilt every time
 AT=/dsa-the-fun-way               # the path the game lives at
 rm -rf "$OUT$AT"

@@ -1,7 +1,7 @@
 // Compares code typed from memory with the finished code of a room.
 //
 // It checks that the same steps are there in the same order. It does not run the
-// code; for JavaScript and TypeScript run.js does, and has the last word. Things that make no difference are ignored: spacing, comments, brace
+// code; for JavaScript, TypeScript and Python run.js does, and has the last word. Things that make no difference are ignored: spacing, comments, brace
 // placement, your own variable names, x += 1 / x++ / x = x + 1, a < b / b > a, and
 // "else if" / "if" after a return.
 

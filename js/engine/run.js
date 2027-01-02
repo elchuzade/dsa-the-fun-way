@@ -1,8 +1,8 @@
-// Runs JavaScript or TypeScript typed by the player, on real inputs, in a worker that is
-// stopped when it takes too long. The finished code of the room runs on the same inputs,
+// Runs JavaScript, TypeScript or Python typed by the player on real inputs, in a worker
+// (runner.js) that is stopped when it takes too long. The finished code of the room runs on the same inputs,
 // so the two can be compared. Works offline; the code never leaves the device.
 
-export const canRun = L => L.id === 'javascript' || L.id === 'typescript';
+export const canRun = L => ['javascript', 'typescript', 'python'].includes(L.id);
 
 // ---- TypeScript: take the types out --------------------------------------
 
@@ -64,83 +64,54 @@ export function stripTypes(code) {
   return s.replace(/([\w$)\]])!(?!=)/g, '$1');                                                                   // stack.pop()!
 }
 
-// ---- the worker ----------------------------------------------------------
+// ---- the test rows ---------------------------------------------------------
 
-// Runs inside the worker. Inputs are [numbers, ...rest].
-function work() {
-  const NONE = 'none';
-  const show = v => {
-    if (v === undefined) return 'nothing';
-    try { return JSON.stringify(v, (_, x) => (x instanceof Map || x instanceof Set ? [...x] : Number.isNaN(x) ? 'NaN' : x === undefined ? null : x)).replace(/,/g, ', ').replace(/"NaN"/g, 'NaN'); } catch { return String(v); }
-  };
-  self.onmessage = ({ data }) => {
-    const { code, model, name, params, shape, strict, inputs, big } = data;
-    const build = body => new Function(`"use strict";\nfunction ${name}(${params.join(', ')}) {\n${body}\n}\nreturn ${name};`)();
-    let fn;
-    try { fn = build(code); } catch (e) { postMessage({ type: 'end', error: String(e), syntax: true }); return; }
-    const right = build(model);
-    // What counts as the answer: the changed list when sorting, otherwise what is returned.
-    const answer = (f, args) => {
-      const numbers = [...args[0]], out = f(numbers, ...args.slice(1));
-      if (shape === 'range' || shape === 'sort') return numbers;
-      return out;
-    };
-    const plain = v => {
-      if (shape !== 'pair' && shape !== undefined) return show(v);
-      const list = Array.isArray(v) ? v : null;
-      if (strict ? list && (!list.length || show(list) === '[-1, -1]') : v === undefined || v === null || (list && (!list.length || show(list) === '[-1, -1]'))) return NONE;
-      return list && list.length === 2 ? show([...list].sort((a, b) => a - b)) : show(v);       // either order is fine
-    };
-    for (let i = 0; i < inputs.length; i++) {
-      postMessage({ type: 'at', i });
-      const want = answer(right, inputs[i]);
-      let got;
-      try { got = answer(fn, inputs[i]); } catch (e) { postMessage({ type: 'end', i, error: String(e) }); return; }
-      const wanted = want === undefined ? NONE : plain(want);
-      if (plain(got) !== wanted) { postMessage({ type: 'end', i, got: show(got), want: wanted === NONE ? null : show(want) }); return; }
-    }
-    // How often are the numbers looked at in a long row?
-    const reads = f => {
-      let n = 0;
-      const list = new Proxy([...big[0]], { get: (t, k, r) => { if (typeof k === 'string' && k >= '0' && k <= '9999') n++; return Reflect.get(t, k, r); } });
-      f(list, ...big.slice(1));
-      return n;
-    };
-    postMessage({ type: 'at', i: -1 });
-    try { postMessage({ type: 'end', ok: true, reads: reads(fn), usual: reads(right) }); } catch (e) { postMessage({ type: 'end', i: -1, error: String(e) }); }
-  };
+// A room names its edge cases and can make random rows. Random ones are the same every time,
+// shortest first, so that a mistake shows up on a row that is easy to follow.
+// -> { inputs: [argument lists], why: [what each one tests], edge: how many are not random }
+export function rowsOf({ cases, random }, count = 40) {
+  let seed = 20270102;
+  const rand = n => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return Math.floor((seed / 2 ** 32) * n); };
+  const more = Array.from({ length: count }, () => random(rand)).sort((x, y) => x[0].length - y[0].length);
+  return { inputs: [...cases.map(c => c.slice(1)), ...more], why: cases.map(c => c[0]), edge: cases.length };
 }
 
-let source = '';
+// ---- the worker ----------------------------------------------------------
 
-// job: { code, model, name, params, shape, strict, inputs, big }
-// -> { ok: true, reads, usual } | { i, got, want } | { i, error, syntax? } | { i, endless: true }
-//    | null when it could not be run at all
-export function runCode(job, ms = 1500) {
+// job: { lang, code, model, modelName, name, params, shape, strict, inputs, big, quick }
+// -> { ok: true, passed, reads, usual } | { i, passed, got, want } | { i, passed, error, line, syntax? }
+//    | { i, passed, endless: true } | null when it could not be run at all
+export function runCode(job, ms = 2500) {
   return new Promise(done => {
-    let w, at = 0, timer = 0;
+    let w, at = {}, timer = 0;
     const end = r => { clearTimeout(timer); w?.terminate(); done(r); };
-    try {
-      source ||= URL.createObjectURL(new Blob([`(${work})()`], { type: 'text/javascript' }));
-      w = new Worker(source);
-    } catch { end(null); return; }
-    w.onerror = () => end(null);
-    w.onmessage = ({ data }) => { if (data.type === 'at') at = data.i; else end(data); };
+    try { w = new Worker(new URL('./runner.js', import.meta.url), { type: 'module' }); } catch { end(null); return; }
+    w.onerror = e => { e.preventDefault(); end(null); };
+    w.onmessage = ({ data }) => {
+      if (data.type === 'at') at = data;
+      // The clock starts when Python has loaded.
+      else if (data.type === 'ready') { clearTimeout(timer); timer = setTimeout(() => end({ passed: 0, ...at, ...(at.first ?? { endless: true }) }), ms); }
+      else end(data.broken ? null : data);
+    };
     w.postMessage(job);
-    timer = setTimeout(() => end({ i: at, endless: true }), ms);
+    timer = setTimeout(() => end(null), 20000);
   });
 }
 
 // ---- judging an answer ---------------------------------------------------
 
-const SORT = /\.\s*(sort|toSorted)\s*\(/;
+const SORT = /\.\s*(sort|toSorted)\s*\(|\bsorted\s*\(/;
+const EXTRA = {
+  js: /\bnew\s+(Map|Set|Array)\b|=\s*(\{\s*\}|\[\s*\])/,
+  python: /\b(dict|set|list|defaultdict|Counter|OrderedDict)\s*\(|=\s*(\{|\[\s*\]|\[[^\]\n]*\bfor\b)/,
+};
 
 // What an interviewer would stop you for even though the answers are right.
-function objection(code, r, { shape, space }) {
+function objection(code, r, { shape, space, lang }) {
   if ((shape === 'range' || shape === 'sort') && SORT.test(code)) return 'sort';
   if (!r.ok) return null;
   if (r.reads > r.usual * 4) return 'slow';
-  if (space === 'O(1)' && /\bnew\s+(Map|Set|Array)\b|=\s*(\{\s*\}|\[\s*\])/.test(code)) return 'memory';
+  if (space === 'O(1)' && (EXTRA[lang] ?? EXTRA.js).test(code)) return 'memory';
   return null;
 }
 
@@ -149,10 +120,11 @@ function objection(code, r, { shape, space }) {
 // editor shows below the code).
 // -> null if it could not run, else { ok, r, objection, culprits: [problems that really break it] }
 export async function judge(body, found, { ts, tail, space, ...job }) {
+  const bare = job.lang === 'python' ? c => c.replace(/#.*/g, '') : c => c.replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, '');
   const clean = c => (ts ? stripTypes(c) : c) + (tail ? `\n${tail}` : '');
-  const test = async (text, ms) => {
-    const code = clean(text), r = await runCode({ ...job, code }, ms);
-    const no = r?.ok || SORT.test(code) ? objection(code, r, { ...job, space }) : null;
+  const test = async (text, quick) => {
+    const code = clean(text), r = await runCode({ ...job, code, quick }, quick ? 800 : undefined);
+    const no = r?.ok || SORT.test(bare(code)) ? objection(bare(code), r, { ...job, space }) : null;
     return r && { ok: !!r.ok && !no, r, objection: no };
   };
   const res = await test(body);
@@ -160,9 +132,11 @@ export async function judge(body, found, { ts, tail, space, ...job }) {
   // Which of the differences matter? Put everything right except one, and see if it still breaks.
   let culprits = null;
   if (!res.ok && found.problems.length && found.problems.length <= 12) {
-    const all = await test(found.repair(() => true), 600);
+    const all = await test(found.repair(() => true), true);
     if (all?.ok) {
-      const each = await Promise.all(found.problems.map(p => test(found.repair(q => q !== p), 600)));
+      const each = [];
+      // A few at a time, to go easy on the phone.
+      for (let i = 0; i < found.problems.length; i += 4) each.push(...await Promise.all(found.problems.slice(i, i + 4).map(p => test(found.repair(q => q !== p), true))));
       culprits = found.problems.filter((_, i) => !each[i]?.ok);
     }
   }

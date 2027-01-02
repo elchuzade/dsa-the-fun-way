@@ -3,6 +3,7 @@
 
 import { markRun } from '../../engine/codegen.js';
 import { applyPair, bruteCode, bruteExplain, bruteHint, bruteSummary } from '../shared/brute.js';
+import { pairRow } from '../shared/rows.js';
 
 export const NUMS = [1, 3, 5, 9, 12, 16, 20];
 export const TARGET = 14;
@@ -220,13 +221,28 @@ export const next = s => (s.left === null ? { t: 'wake', who: 'left' }
   : s.total === null ? { t: 'weigh' }
   : { t: 'step', who: s.total > TARGET ? 'right' : 'left' });
 
-// Inputs for running a typed solution. Each is the list of arguments. They include the
-// follow-up questions of an interviewer, such as: what if there is no answer?
-// big: a long row, to see how the work grows.
+// Rows for testing a typed solution: [what it tests, ...arguments]. They are the follow-up
+// questions of an interviewer, so that a solution which only works on this room's row is caught.
+// random: makes more rows. big: a long row, to see how the work grows.
 export const tests = {
-  inputs: [
-    [NUMS, TARGET], [[2, 7, 11, 15], 9], [[-5, -1, 0, 3, 8], -6], [[1, 4, 4, 9], 8], [[1, 2], 3],
-    [[1, 2], 2], [[0, 4], 0], [[5], 10], [[1, 3, 5], 100], [[1, 3, 5], -9], [[], 5],       // no pair
+  cases: [
+    ["this room's row", NUMS, TARGET],
+    ['only two blocks', [1, 2], 3],
+    ['the pair is at the start', [2, 7, 11, 15], 9],
+    ['the pair is at the end', [1, 2, 10, 20], 30],
+    ['the pair is at the two ends', [1, 5, 6, 20], 21],
+    ['the pair is in the middle', [1, 2, 5, 9, 30, 40], 14],
+    ['the same number twice', [1, 4, 4, 9], 8],
+    ['negative numbers', [-5, -1, 0, 3, 8], -6],
+    ['one number of the pair is 0', [-3, 0, 5, 9], 5],
+    ['the target is 0', [-4, -1, 4, 7], 0],
+    ['no pair, but one number is half the target', [1, 2], 2],
+    ['no pair, and the target is 0', [0, 4], 0],
+    ['no pair, and the target is too big', [1, 3, 5], 100],
+    ['no pair, and the target is too small', [1, 3, 5], -9],
+    ['only one block', [5], 10],
+    ['an empty row', [], 5],
   ],
-  big: [Array.from({ length: 200 }, (_, k) => k * 3 + (k === 99 || k === 100 ? 1 : 0)), 99 * 3 + 100 * 3 + 2],
+  random: rand => pairRow(rand, true),
+  big: [Array.from({ length: 100 }, (_, k) => k * 3 + (k === 49 || k === 50 ? 1 : 0)), 49 * 3 + 50 * 3 + 2],
 };

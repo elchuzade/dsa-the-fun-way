@@ -3,6 +3,7 @@
 
 import { markRun } from '../../engine/codegen.js';
 import { applyPair, bruteCode, bruteExplain, bruteHint, bruteSummary } from '../shared/brute.js';
+import { pairRow } from '../shared/rows.js';
 
 export const NUMS = [12, 1, 20, 9, 16, 5, 3];
 export const TARGET = 14;
@@ -196,13 +197,26 @@ export const next = s => (!s.open ? { t: 'open' }
   : s.partner === null ? { t: 'partner' }
   : { t: s.partner in s.seen ? 'match' : 'store' });
 
-// Inputs for running a typed solution. Each is the list of arguments. They include the
-// follow-up questions of an interviewer, such as: what if there is no answer?
-// big: a long row, to see how the work grows.
+// Rows for testing a typed solution: [what it tests, ...arguments]. They are the follow-up
+// questions of an interviewer, so that a solution which only works on this room's row is caught.
+// random: makes more rows. big: a long row, to see how the work grows.
 export const tests = {
-  inputs: [
-    [NUMS, TARGET], [[3, 3], 6], [[8, -1, 4, 3], 2], [[5, 75, 25], 100], [[0, 4, 3, 0], 0],
-    [[7, 1], 14], [[6], 12], [[4, 9, 1], 100], [[], 5],       // no pair
+  cases: [
+    ["this room's row", NUMS, TARGET],
+    ['only two blocks', [2, 1], 3],
+    ['the same number twice', [3, 3], 6],
+    ['the first number is half the target', [3, 2, 4], 6],
+    ['the pair is at the two ends', [9, 1, 2, 30], 39],
+    ['the pair is at the end', [5, 75, 25], 100],
+    ['negative numbers', [8, -1, 4, 3], 2],
+    ['a negative target', [-3, 7, -8, 1], -11],
+    ['one number of the pair is 0', [0, 9, 4], 4],
+    ['both numbers are 0', [0, 4, 3, 0], 0],
+    ['no pair, but one number is half the target', [7, 1], 14],
+    ['no pair, and the target is too big', [4, 9, 1], 100],
+    ['only one block', [6], 12],
+    ['an empty row', [], 5],
   ],
-  big: [Array.from({ length: 200 }, (_, k) => ((k * 77) % 200) * 3 + (k > 197 ? 1 : 0)), ((198 * 77) % 200) * 3 + ((199 * 77) % 200) * 3 + 2],
+  random: rand => pairRow(rand, false),
+  big: [Array.from({ length: 100 }, (_, k) => ((k * 77) % 100) * 3 + (k > 97 ? 1 : 0)), ((98 * 77) % 100) * 3 + ((99 * 77) % 100) * 3 + 2],
 };

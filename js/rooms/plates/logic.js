@@ -4,6 +4,7 @@
 
 import { markRun } from '../../engine/codegen.js';
 import { loopTexts } from '../shared/brute.js';
+import { row } from '../shared/rows.js';
 
 export const NUMS = [20, 12, 9, 3, 5, 7, 16];
 const N = NUMS.length;
@@ -189,10 +190,25 @@ export const values = (s, at = {}) => ({
 // that a player can then try to write from memory.
 export const next = s => ({ t: s.stack.length && NUMS[s.stack.at(-1)] < NUMS[s.i] ? 'pop' : 'push' });
 
-// Inputs for running a typed solution. Each is the list of arguments. They include the
-// follow-up questions of an interviewer, such as: what if there is no answer?
-// big: a long row, to see how the work grows.
+// Rows for testing a typed solution: [what it tests, ...arguments]. They are the follow-up
+// questions of an interviewer, so that a solution which only works on this room's row is caught.
+// random: makes more rows. big: a long row, to see how the work grows.
 export const tests = {
-  inputs: [[NUMS], [[1, 2, 3]], [[3, 2, 1]], [[5, 5, 6]], [[2, 1, 2, 4, 3]], [[-3, -1, -2]], [[7]], [[]]],
-  big: [Array.from({ length: 200 }, (_, k) => 200 - k)],
+  cases: [
+    ["this room's row", NUMS],
+    ['every number is bigger than the last', [1, 2, 3]],
+    ['every number is smaller than the last', [3, 2, 1]],
+    ['the same number twice, then a bigger one', [5, 5, 6]],
+    ['all numbers are the same', [4, 4, 4]],
+    ['the bigger number is far away', [5, 1, 3, 2, 9]],
+    ['one number frees several blocks', [4, 3, 2, 1, 8]],
+    ['the first bigger number is not the biggest', [2, 3, 9]],
+    ['some blocks never find a bigger one', [2, 1, 2, 4, 3]],
+    ['the row has zeros', [0, 0, 1, 0]],
+    ['negative numbers', [-3, -1, -2]],
+    ['only one block', [7]],
+    ['an empty row', []],
+  ],
+  random: rand => [row(rand, { from: -3, to: 9 })],
+  big: [Array.from({ length: 100 }, (_, k) => 100 - k)],
 };

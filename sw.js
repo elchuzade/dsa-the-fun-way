@@ -1,7 +1,7 @@
 // Offline support. Everything the game needs is cached on the first visit.
 // Bump VERSION whenever a file in FILES changes.
 
-const VERSION = 'code-rooms-v24';
+const VERSION = 'code-rooms-v25';
 const FILES = [
   './',
   'index.html',
@@ -15,6 +15,7 @@ const FILES = [
   'js/engine/explain.js',
   'js/engine/projector.js',
   'js/engine/run.js',
+  'js/engine/runner.js',
   'js/engine/sound.js',
   'js/engine/store.js',
   'js/engine/track.js',
@@ -22,6 +23,7 @@ const FILES = [
   'js/rooms/index.js',
   'js/rooms/shared/brute.js',
   'js/rooms/shared/pairs.js',
+  'js/rooms/shared/rows.js',
   'js/rooms/sorted/logic.js',
   'js/rooms/sorted/view.js',
   'js/rooms/jumbled/logic.js',
@@ -39,6 +41,8 @@ const FILES = [
   'js/vendor/three/BufferGeometryUtils.js',
   'js/vendor/three/SkeletonUtils.js',
   'js/vendor/three/RoundedBoxGeometry.js',
+  'js/vendor/micropython/micropython.mjs',
+  'js/vendor/micropython/micropython.wasm',
   'assets/penguin.glb',
   'assets/penguin.png',
   'icons/icon.svg',
