@@ -4,7 +4,7 @@
 // followed: its value stays in view and changes with every move.
 // On a computer it has its own column next to the room, so it is always open.
 
-import { h, desk, wording } from './dom.js';
+import { h, desk, wording, copyText } from './dom.js';
 
 const esc = t => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
@@ -132,13 +132,39 @@ export function createProjector(root) {
       for (let d = last.nextElementSibling; d && depth(d) > depth(last); d = d.nextElementSibling) d.classList.add('inside');
     }
     const why = explain(next.k === 'ask' ? 'ask' : next.k.startsWith('ctx.') ? +next.k.slice(4) : byKey.get(next.k));
-    panel.append(h('p', 'what', why.text));
+    const btn = h('button', 'btn small copy', 'Copy');
+    btn.dataset.track = 'copy code';
+    btn.title = 'Copy the highlighted code';
+    panel.append(btn, h('p', 'what', why.text));
     // The tapped variable comes first.
     const mine = p => !!next.v && p.name === next.v;
     const parts = [...why.parts.filter(mine), ...why.parts.filter(p => !mine(p) && !p.quiet)];
     if (parts.length) panel.append(card(parts, next.v));
     panel.scrollTop = 0;
     hits[0].scrollIntoView({ block: 'nearest' });
+  }
+
+  // The highlighted lines as plain code: no live comments, moved to the left edge,
+  // and with the closing brace that belongs to the block.
+  function picks() {
+    const at = rows().filter(d => d.matches('.sel, .inside'));
+    const out = at.map(d => byKey.get(d.dataset.k)?.t ?? d.textContent);
+    if (out.length > 1 && out[0].endsWith('{')) {
+      const end = at[at.length - 1].nextElementSibling;
+      if (end && /^\s*}/.test(end.textContent)) out.push(end.textContent.match(/^\s*}/)[0]);
+      out[0] = out[0].replace(/^(\s*)} /, '$1');               // "} else {" closes the branch before it
+    }
+    const edge = Math.min(...out.map(t => t.search(/\S|$/)));
+    return out.map(t => t.slice(edge)).join('\n');
+  }
+
+  let copied = 0;
+  async function copy(btn) {
+    const ok = await copyText(picks());
+    btn.textContent = ok ? 'Copied' : 'Not copied';
+    btn.classList.toggle('done', ok);
+    clearTimeout(copied);
+    copied = setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('done'); }, 1600);
   }
 
   // One row per part of the line; a variable also shows what it holds.
@@ -157,6 +183,8 @@ export function createProjector(root) {
     const chosen = e.target.closest('.var')?.dataset.n;
     if (chosen) { follow(picked?.v === chosen ? null : chosen); strip.scrollLeft = 0; return; }
     if (!isBig()) { open(); return; }
+    const btn = e.target.closest('.copy');
+    if (btn) { copy(btn); return; }
     if (e.target.closest('.p-close')) { close(); return; }
     const row = e.target.closest('.ln[data-k]');
     if (!row) return;
