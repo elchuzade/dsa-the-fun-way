@@ -4,7 +4,7 @@
 import { openStage, V } from '../../engine3d/stage.js';
 import { makeFloe, makeDoor, makePenguin, makeCrate, RING, BLOCK } from '../../engine3d/actors.js';
 import { makeRow } from '../../engine3d/row.js';
-import { NUMS, at, next } from './logic.js';
+import { NUMS, at } from './logic.js';
 
 const N = NUMS.length;
 
@@ -47,13 +47,6 @@ export async function mount(host, api, mode) {
   const pair = () => (quick ? [s.i, s.j] : [s.j, s.j + 1]);
   const checked = () => quick && s.pivot && s.j === s.hi;
   const swapAct = () => (checked() ? { t: 'place' } : { t: 'swap' });
-  const face = k => row.blocks[s.order[k]].position.clone().add(V(0, .45, .4));
-  stage.beacon(() => (!s || s.solved || s.warn ? null : {
-    pivot: () => crate.middle(),
-    place: () => face(s.hi),
-    swap: () => face(s.j),
-    leave: pj.middle,
-  }[next(s).t]()));
   const movable = k => !s.solved && !busy() && !s.warn && (quick
     ? s.pivot && k === (checked() ? s.hi : s.j)
     : k === s.j || k === s.j + 1);

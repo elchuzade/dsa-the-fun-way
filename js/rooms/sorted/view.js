@@ -40,12 +40,6 @@ export async function mount(host, api, mode) {
     }
   }
 
-  stage.beacon(() => {
-    if (!s || s.solved || s.met || s.warn) return null;
-    const a = next(s);
-    return a.t === 'weigh' ? crate.middle() : bots[a.who].middle();
-  });
-
   const beat = lit => api.beat({ lit, notes: { 'r.while': `left = ${s.left}, right = ${s.right}` } });
   stage.onTick(() => {
     if (landing && !bots.left.moving() && !bots.right.moving()) { landing = false; beat(['r.while']); }

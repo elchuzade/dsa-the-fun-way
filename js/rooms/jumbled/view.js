@@ -47,12 +47,6 @@ export async function mount(host, api, mode) {
   let moved = -1e9;
   const todo = () => (s && !s.solved && !s.done ? next(s).t : null);
   const go = () => { if (todo() && performance.now() - moved > 350) api.act(next(s)); };
-  stage.beacon(() => ({
-    open: () => wall.position.clone(),
-    partner: crate.middle,
-    store: () => wall.cell(NUMS[s.i]),
-    match: () => wall.cell(s.partner),
-  }[todo()]?.() ?? null));
 
   const beat = (lit, after, i = here()) => api.beat({ lit, after, notes: { for: `i = ${i}` } });
   stage.onTick(() => { if (looping && !walker.moving()) { looping = false; beat([], true); } });

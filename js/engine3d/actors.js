@@ -401,9 +401,6 @@ export function makeWall(stage, slots) {
   };
   o.paint({});
 
-  // The middle of a cubby, in the room.
-  o.cell = k => o.localToWorld(centre(k).setZ(.1));
-
   // Where a stored block sits: its number facing out of the cubby.
   o.seat = k => {
     o.updateMatrixWorld();

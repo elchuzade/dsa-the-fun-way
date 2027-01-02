@@ -48,7 +48,6 @@ export async function mount(host, api, mode) {
 
   const face = b => b.position.clone().add(V(0, .45 * b.scale.x, .4 * b.scale.x));
   const live = () => s && !s.solved && !s.warn && s.i < N;
-  stage.beacon(() => (live() ? face(row.blocks[next(s).t === 'pop' ? top() : s.i]) : null));
 
   function stand(animate) {
     const k = here(), to = V(row.x(k), s.stack.includes(k) ? 0 : BLOCK, 0);
