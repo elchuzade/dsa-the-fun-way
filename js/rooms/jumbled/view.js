@@ -4,15 +4,15 @@ import { openStage, T, V } from '../../engine3d/stage.js';
 import { makeFloe, makeDoor, makePenguin, makeCrate, makeWall, RING, BLOCK } from '../../engine3d/actors.js';
 import { makeRow } from '../../engine3d/row.js';
 import { mountPairs } from '../shared/pairs.js';
-import { NUMS, TARGET, SLOTS, next } from './logic.js';
+import { NUMS, TARGET, SLOTS, next, due, hint } from './logic.js';
 
 const N = NUMS.length;
 
 export async function mount(host, api, mode) {
-  if (mode === 'brute') return mountPairs(host, api, { nums: NUMS, target: TARGET });
+  if (mode === 'brute') return mountPairs(host, api, { nums: NUMS, target: TARGET, due, hint });
 
   const stage = await openStage(host);
-  let s = null, timer = 0, step = 0, looping = false, dest = false;
+  let s = null, timer = 0, dest = false;
 
   makeFloe(stage, 7.4);
   const door = stage.add(makeDoor(stage, TARGET));
@@ -38,24 +38,30 @@ export async function mount(host, api, mode) {
     ? wall.seat(NUMS[i])
     : { pos: row.spot(i), quat: upright, scale: 1 });
   const overWall = (x, y) => stage.inside(x, y, wall.corners(), 16);
-  const here = () => Math.min(s.i, N - 1);
-  const ground = () => (s.done ? 0 : BLOCK);
+  const here = () => Math.min(s.i ?? 0, N - 1);
+  // Behind the row at first, then on its block, or on the ice once that block is on the wall.
+  const place = () => (s.i === null ? row.behind(0) : V(row.x(here()), s.done || s.stored ? 0 : BLOCK, 0));
 
   // There is always one right next move, so a tap on anything that has to do with it is
   // enough: the block, its penguin, the crate, the ball or the wall. Dragging works too.
   // A second tap right after the first is ignored, so a double tap is not two moves.
   let moved = -1e9;
   const todo = () => (s && !s.solved && !s.done ? next(s).t : null);
-  const go = () => { if (todo() && performance.now() - moved > 350) api.act(next(s)); };
-
-  const beat = (lit, after, i = here()) => api.beat({ lit, after, notes: { for: `i = ${i}` } });
-  stage.onTick(() => { if (looping && !walker.moving()) { looping = false; beat([], true); } });
+  const go = () => {
+    if (!todo() || performance.now() - moved < 350) return;
+    if (due(s)) api.say(hint(s)); else api.act(next(s));
+  };
+  // Stepping on is the penguin's own move: tap it, or the block it goes to.
+  const walk = () => {
+    if (!due(s)) return go();
+    if (performance.now() - moved > 350) api.act({ t: 'tick' });
+  };
 
   function paint() {
     const t = todo();
     row.blocks.forEach((b, i) => {
-      const cur = i === s.i && !s.solved, glow = !!s.found && s.found.includes(i);
-      b.setLook({ glow, ring: cur || (t === 'match' && i === s.seen[s.partner]) ? RING.amber : null, dim: i > s.i && !s.solved ? .6 : 1 });
+      const to = !!due(s) && i === (s.i ?? -1) + 1, cur = i === s.i && !s.solved, glow = !!s.found && s.found.includes(i);
+      b.setLook({ glow, ring: to ? RING.left : (cur && !s.stored) || (t === 'match' && i === s.seen[s.partner]) ? RING.amber : null, dashed: to, dim: (s.i === null || i > s.i) && !s.solved && !to ? .6 : 1 });
       row.label(i, cur ? `i=${i}` : i, cur);
     });
     const cells = {};
@@ -72,8 +78,12 @@ export async function mount(host, api, mode) {
     object: b,
     centre: () => (s.seen[NUMS[i]] === i ? null : b.position.clone().add(V(0, .45, .3))),
     radius: 32, lift: .6,
-    enabled: () => !s.solved && i === s.i,
-    onBlocked: () => { if (!s.solved && i > s.i) api.say('One at a time, in order. The penguin is standing on the next block.'); },
+    enabled: () => !s.solved && i === s.i && !s.stored,
+    onBlocked: () => {
+      if (s.solved) return;
+      if (due(s) && i === (s.i ?? -1) + 1) walk();
+      else if (s.i === null || i > s.i) api.say(due(s) || s.i === null ? hint(s) : 'One at a time, in order. The penguin is standing on the next block.');
+    },
     onTap: go,
     onStart: () => stand(0, { ms: 240, hop: 0 }),
     pick: (p, x, y) => (overWall(x, y) ? 'wall' : p.distanceTo(crate.object.position) < 1.5 ? 'crate' : null),
@@ -89,14 +99,15 @@ export async function mount(host, api, mode) {
   // The partner ball: tap it, or carry it to the wall, to look it up.
   stage.grab({
     object: crate.ball, centre: () => (crate.has ? crate.ball.position.clone() : null), radius: 40, lift: .4,
-    enabled: () => s.partner !== null && !s.solved,
+    enabled: () => s.partner !== null && !s.solved && !s.stored,
+    onBlocked: go,
     pick: (p, x, y) => (overWall(x, y) ? 'wall' : null),
     onTap: go,
     onDrop: () => { api.act({ t: 'match' }); return false; },
     back: () => stage.moveTo(crate.ball, { pos: crate.rest() }, { ms: 380, hop: .4 }),
   });
-  stage.grab({ centre: () => (crate.has ? null : crate.middle()), radius: 46, onTap: () => api.act({ t: 'partner' }) });
-  stage.grab({ centre: walker.middle, radius: 32, onTap: go });
+  stage.grab({ centre: () => (crate.has ? null : crate.middle()), radius: 46, onTap: () => { if (!s.open || due(s)) api.say(hint(s)); else api.act({ t: 'partner' }); } });
+  stage.grab({ centre: walker.middle, radius: 32, onTap: walk });
   stage.grab({ hit: (x, y) => overWall(x, y), onTap: go });
 
   return {
@@ -104,41 +115,32 @@ export async function mount(host, api, mode) {
       const first = s === null;
       s = ns;
       dest = false;
-      if (fx.store || fx.partner) moved = performance.now();
+      if (!first && !fx.undo) moved = performance.now();
       clearTimeout(timer);
       row.blocks.forEach((b, i) => {
         const to = homeOf(i);
         if (first) { b.position.copy(to.pos); b.quaternion.copy(to.quat); b.scale.setScalar(to.scale); }
         else if (b.position.distanceTo(to.pos) > .02 || Math.abs(b.scale.x - to.scale) > .01) stage.moveTo(b, to, { ms: 460, hop: .5 });
       });
-      const to = V(row.x(here()), ground(), 0);
+      const to = place();
       walker.floor = to.y;
       if (first) walker.place(to);
-      else if (walker.object.position.distanceTo(to) > .02 && !fx.store) walker.travel(to);
-      // First the block goes into the wall, then the penguin steps on: the loop comes round.
-      clearTimeout(step);
-      looping = false;
-      const lit = { partner: ['p'], store: ['st'], match: ['if', 'ret'], open: ['seen'] }[s.last?.t];
-      beat(fx.store || fx.partner || s.solved ? lit : undefined, !fx.store, fx.store ? s.i - 1 : here());
-      if (fx.store) step = setTimeout(() => {
-        walker.travel(to);
-        if (!s.done) { looping = true; beat(['for'], true); }
-      }, 420);
+      else if (walker.object.position.distanceTo(to) > .02) { if (fx.store) walker.hopTo(to, { ms: 420, hop: .5 }); else walker.travel(to); }
       stage.lean = row.x(here()) / 4;
       paint();
 
       wall.setOpen(s.open, !first);
       door.setOpen(s.solved, !first);
       if (s.solved && !first) timer = setTimeout(() => { walker.cheering = 2.6; }, 350);
-      if (s.done && !s.solved && fx.store) door.deny();
+      if (s.done && !s.solved && fx.tick) door.deny();
 
       const has = s.partner !== null;
-      crate.ready = !has && !s.done && !s.solved;
+      crate.ready = todo() === 'partner';
       crate.set(s.partner, fx.partner);
       sumL.textContent = has ? `${TARGET} − ${NUMS[s.i]} =` : '';
       sumR.className = 'l3 sum3 r ' + (has && s.partner in s.seen ? 'eq' : 'small');
       sumR.innerHTML = has ? `<small>${s.partner >= 1 && s.partner <= SLOTS ? `cubby ${s.partner}` : 'no cubby'}</small>` : '';
     },
-    destroy() { clearTimeout(timer); clearTimeout(step); stage.close(host); },
+    destroy() { clearTimeout(timer); stage.close(host); },
   };
 }

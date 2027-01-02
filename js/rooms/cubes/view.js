@@ -4,14 +4,14 @@
 import { openStage, V } from '../../engine3d/stage.js';
 import { makeFloe, makeDoor, makePenguin, makeCrate, RING, BLOCK } from '../../engine3d/actors.js';
 import { makeRow } from '../../engine3d/row.js';
-import { NUMS, at, hint } from './logic.js';
+import { NUMS, at, due, hint } from './logic.js';
 
 const N = NUMS.length;
 
 export async function mount(host, api, mode) {
   const quick = mode === 'quick';
   const stage = await openStage(host);
-  let s = null, timer = 0, then = null, hover = -1, drag = -1;
+  let s = null, timer = 0, hover = -1, drag = -1;
 
   // A move counts at once, even while the penguins are still on their way. Only a
   // second tap right after the first is ignored, so a double tap is not two moves.
@@ -29,18 +29,19 @@ export async function mount(host, api, mode) {
   if (quick) crate.object.position.set(0, 0, 3);
   stage.frame([...row.bounds, [0, 2.95, -2.2], quick ? [0, 0, 3.8] : [0, 0, 2]], quick ? 34 : 27);
 
-  // Where the penguins stand: side by side when they share a block.
+  // Where the penguins stand: side by side when they share a block, and on the ice behind
+  // the row while they have no value yet. In bubble sort j ends each walk on the last block.
   function spots() {
-    const j = Math.min(s.j, N - 1), both = quick && s.i === j;
-    return [...(quick ? [[pi, s.i, both ? -.27 : 0]] : []), [pj, j, both ? .27 : 0]];
+    const wait = quick ? s.lo : s.i ? N - s.i : 0;
+    const spot = (p, k, dx) => [p, k, k === null ? row.behind(wait, dx) : row.on(k, s.i === s.j ? dx : 0)];
+    return quick ? [spot(pi, s.i, -.27), spot(pj, s.j, .27)] : [[pj, s.j, s.j === null ? row.behind(wait) : row.on(s.j)]];
   }
   function stand(animate) {
-    for (const [p, k, dx] of spots()) {
-      const to = row.on(k, dx);
+    for (const [p, , to] of spots()) {
       p.floor = to.y;
       if (!animate) p.place(to); else if (p.object.position.distanceTo(to) > .02) p.travel(to);
     }
-    stage.lean = row.x(Math.min(s.j, N - 1)) / 4;
+    stage.lean = row.x(s.j ?? s.i ?? (quick ? s.lo : 0)) / 4;
   }
 
   // The two blocks the player decides about.
@@ -51,14 +52,27 @@ export async function mount(host, api, mode) {
   const setupAct = () => (s.pick === null ? { t: 'pick', at: s.lo + Math.floor(Math.random() * (s.hi - s.lo + 1)) }
     : !s.flipped ? { t: 'flip' } : { t: 'pivot' });
   const swapAct = () => (setup() ? setupAct() : checked() ? { t: 'place' } : { t: 'swap' });
-  const movable = k => !s.solved && !busy() && !s.warn && (setup()
+  // A step that has to come next: who takes it, and the block it goes to.
+  const step = () => {
+    switch (due(s)) {
+      case 'split': return { who: pi, to: s.lo };
+      case 'inc': return { who: pi, to: s.i + 1 };
+      case 'j': return { who: pj, to: quick ? s.lo : 0 };
+      case 'step': return { who: pj, to: s.j + 1 };
+      case 'i': return { who: pj };
+      case 'call': return { who: crate };
+      default: return null;
+    }
+  };
+  const tick = thing => { const d = step(); if (d.who === thing || (d.to !== undefined && d.to === thing)) api.act({ t: 'tick' }); else api.say(hint(s)); };
+  const movable = k => !s.solved && !busy() && !s.warn && !step() && (setup()
     ? s.pick !== null && (k === s.hi || (!s.flipped && k === s.pick))
     : quick ? k === (checked() ? s.hi : s.j)
     : k === s.j || k === s.j + 1);
   const goal = k => (setup() ? (k === s.pick && !s.flipped ? s.hi : s.flipped ? k : s.pick) : quick ? s.i : k === s.j ? s.j + 1 : s.j);     // where a dragged block should land
 
   function paint() {
-    const j = s.j, on = !s.solved;
+    const j = s.j, on = !s.solved, to = step();
     s.order.forEach((id, k) => {
       const look = { glow: s.final.includes(k), dim: 1 };
       if (on && quick && (k < s.lo || k > s.hi) && !look.glow) look.dim = .4;
@@ -71,7 +85,8 @@ export async function mount(host, api, mode) {
           } else if (k === s.hi) look.ring = RING.amber;
           else if (s.pivot && k === j) look.ring = RING.left;
           else if (s.pivot && k === s.i) look.ring = RING.right;
-        } else if (k === j || k === j + 1) look.ring = RING.amber;
+        } else if (j !== null && !due(s) && (k === j || k === j + 1)) look.ring = RING.amber;
+        if (to?.to === k) { look.ring = to.who === pi ? RING.right : RING.left; look.dashed = true; }
       }
       if (s.warn && (quick ? k === (s.warn.t === 'swap' ? s.i : j) : k === j || k === j + 1)) { look.ring = RING.bad; look.glow = false; }
       if (drag >= 0 && k === goal(drag) && k !== drag) { look.ring = RING.amber; look.dashed = hover !== k; }
@@ -84,20 +99,8 @@ export async function mount(host, api, mode) {
     });
   }
 
-  // Light the lines being acted out, with the live values of i and j beside the loops.
-  function beat(lit, after = false, pending = false) {
-    const j = quick ? Math.min(s.j, s.hi) : s.j;
-    api.beat({ lit, after, pending, notes: { 's.fori': `i = ${s.i}`, 's.forj': `j = ${j}`, 's.forj2': `j = ${j}`, 'q.for': s.pivot ? `j = ${j}` : '', 'q.i': s.pivot ? `split = ${s.i}` : '' } });
-  }
-
-  // Run fn once the penguins have landed.
-  stage.onTick(() => {
-    if (then && birds.every(p => !p.moving())) { const fn = then; then = null; fn(); }
-  });
-
   // A block carried off leaves its penguins on the ice; they climb back if it returns.
-  const on = k => spots().filter(([, c]) => c === k);
-  const drop = k => on(k).forEach(([p, c, dx]) => { p.floor = 0; p.hopTo(row.on(c, dx).setY(0), { ms: 240, hop: 0 }); });
+  const drop = k => spots().filter(([, c]) => c === k).forEach(([p, , to]) => { p.floor = 0; p.hopTo(to.setY(0), { ms: 240, hop: 0 }); });
 
   NUMS.forEach((_, id) => {
     const b = row.blocks[id], place = () => s.order.indexOf(id);
@@ -108,6 +111,7 @@ export async function mount(host, api, mode) {
       onBlocked: () => {
         if (s.solved || busy()) return;
         if (s.warn) api.act({ t: 'swap' });
+        else if (step()) tick(place());
         else if (setup()) api.say(hint(s));
         else if (quick) api.say(checked() ? `Every block is compared. Now ${at(s, s.hi)} goes to the split-penguin.` : `The j-penguin is standing on ${at(s, s.j)}. Decide about that block.`);
         else api.say(`Only neighbours are compared. The j-penguin is at ${at(s, s.j)} and ${at(s, s.j + 1)}.`);
@@ -130,23 +134,23 @@ export async function mount(host, api, mode) {
     centre: pj.middle, radius: 40,
     onTap: () => {
       if (s.solved || busy()) return;
+      if (step()) return tick(pj);
+      if (setup()) return api.say(hint(s));
       if (!api.act(checked() ? { t: 'place' } : { t: 'leave' })) pj.jump();
     },
   });
   if (quick) {
     stage.grab({ centre: pi.middle, radius: 34, onTap: () => {
-      if (!s.solved && !busy()) api.say('The split-penguin marks where the next smaller block goes. It steps on by itself after a swap.');
+      if (s.solved || busy()) return;
+      if (step()) tick(pi);
+      else api.say(setup() ? hint(s) : 'The split-penguin marks where the next smaller block goes. It only steps on after a swap.');
     } });
     stage.grab({ centre: crate.middle, radius: 48, onTap: () => {
       if (s.solved || busy()) return;
-      if (setup()) api.act(setupAct());
+      if (step()) tick(crate);
+      else if (setup()) { if (s.pick === null || s.flipped) api.act(setupAct()); else api.say(hint(s)); }
       else api.say(`The pivot is ${at(s, s.hi)}. Smaller blocks go to the split-penguin, bigger ones stay.`);
     } });
-  }
-
-  function finish(first) {
-    door.setOpen(s.solved, !first);
-    if (s.solved && !first) birds.forEach(p => { p.cheering = 2.6; });
   }
 
   return {
@@ -154,35 +158,20 @@ export async function mount(host, api, mode) {
       const first = s === null;
       s = ns;
       clearTimeout(timer);
-      then = null; drag = hover = -1;
+      drag = hover = -1;
+      if (!first && !fx.undo) moved = performance.now();
       row.arrange(s.order, !first);
-      if (quick) { crate.ready = !s.pivot && !s.solved && (s.pick === null || s.flipped); crate.set(s.pivotNum, fx.pivot); }
-      paint();
-
-      if (!fx.swap && !fx.leave && !fx.place) {                                  // opened, undone, or a step towards the pivot
-        if (fx.pick || fx.flip || fx.pivot) moved = performance.now();
-        // The picked block slides to the end; the penguins hop while the one below them moves.
-        if (fx.moved) { birds.forEach(p => p.hopTo(p.object.position.clone().setY(BLOCK), { ms: 400, hop: .6 })); then = () => stand(true); }
-        else stand(!first);
-        beat(fx.pick ? ['q.pick'] : fx.flip ? ['q.toend'] : fx.pivot ? ['q.pivot', 'q.i'] : undefined, true);
-        finish(first);
-        return;
+      if (quick) {
+        crate.ready = !s.solved && (due(s) === 'call' || (!s.pivot && (s.pick === null || s.flipped)));
+        crate.set(s.pivotNum, fx.pivot);
       }
-
-      // First the blocks trade places, then the penguins walk on and the loop comes round.
-      moved = performance.now();
-      const traded = fx.swap || fx.place;
-      birds.forEach(p => { if (traded) p.hopTo(p.object.position.clone().setY(BLOCK), { ms: 400, hop: .6 }); });
-      beat(fx.place ? ['q.place'] : quick
-        ? (fx.swap ? ['q.if', 'q.swap', 'q.inc'] : ['q.if', 'q.stay'])
-        : (fx.swap ? ['s.if', 's.swap'] : ['s.if', 's.stay']), false, !!fx.place);
-      if (s.warn) { if (fx.leave) stand(true); return; }
-      timer = setTimeout(() => {
-        stand(true);
-        const lit = s.solved ? [] : fx.call ? [`q.${fx.call}`] : quick ? ['q.for'] : fx.pass ? ['s.fori'] : ['s.forj', 's.forj2'];
-        beat(lit, true);
-        then = () => { beat([], true); finish(false); };
-      }, traded ? 440 : 160);
+      paint();
+      // Blocks trade places: the penguins on top hop while the ice moves under them.
+      if (fx.swap || fx.place || fx.moved) {
+        birds.forEach(p => { if (p.object.position.y > .3) p.hopTo(p.object.position.clone().setY(BLOCK), { ms: 400, hop: .6 }); });
+      } else stand(!first);
+      door.setOpen(s.solved, !first);
+      if (s.solved && !first) timer = setTimeout(() => { birds.forEach(p => { p.cheering = 2.6; }); }, 500);
     },
     destroy() { clearTimeout(timer); stage.close(host); },
   };

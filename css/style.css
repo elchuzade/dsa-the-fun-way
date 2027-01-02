@@ -176,14 +176,6 @@ button { font: inherit; color: inherit; }
 .p-zoom { flex: none; }
 .p-zoom { margin-left: auto; padding: 0; border: 0; background: none; font: inherit; color: inherit; opacity: .6; cursor: inherit; }
 .p-close, .p-why { display: none; }
-.p-fold.show ~ .p-zoom { visibility: hidden; }
-.p-fold {
-  position: absolute; right: 10px; top: 4px;
-  padding: 1px 8px; border-radius: 9px;
-  background: var(--amber); color: #2a2109; font-weight: 700;
-  opacity: 0; transform: scale(.8); transition: opacity .25s, transform .25s;
-}
-.p-fold.show { opacity: 1; transform: none; }
 .p-ctx { display: none; white-space: pre; padding: 4px 13px 10px; color: #5f6aa0; }
 .p-code {
   flex: 1; min-height: 0; overflow: auto; padding-bottom: 8px;
@@ -246,7 +238,7 @@ button { font: inherit; color: inherit; }
 /* Close floats in the corner, so the code gets the height */
 #projector.big .p-head { position: absolute; z-index: 1; top: max(10px, env(safe-area-inset-top)); right: 8px; padding: 0; }
 #projector.big .p-ctx .ln:nth-child(-n+2) { margin-right: 92px; }
-#projector.big .p-title, #projector.big .p-zoom, #projector.big .p-fold { display: none; }
+#projector.big .p-title, #projector.big .p-zoom { display: none; }
 #projector.big .p-close { display: block; margin-left: auto; min-height: 44px; }
 #projector.big .p-ctx { display: block; padding: 0 0 10px; font-size: 13px; line-height: 1.65; }
 #projector.big .p-code { font-size: clamp(12px, 3.6vw, 17px); line-height: 1.75; }
@@ -448,7 +440,6 @@ button { font: inherit; color: inherit; }
   #projector.dock .p-close { display: none; }
   #projector.dock .p-ctx .ln:nth-child(-n+2) { margin-right: 0; }
   #projector.dock .p-head { top: 6px; right: 14px; }
-  #projector.dock .p-fold { display: block; right: 0; top: 0; }
   #projector.dock .p-ctx, #projector.dock .p-code { font-size: 14.5px; }
   #projector.dock .p-code { line-height: 1.7; }
   #projector.dock .ln { cursor: pointer; }

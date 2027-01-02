@@ -35,6 +35,7 @@ export function makeRow(stage, nums) {
     x, blocks, arrange,
     spot,                        // where block i stands
     on: (i, dx = 0) => V(x(i) + dx, BLOCK, 0),       // standing on top of block i
+    behind: (i, dx = 0) => V(x(i) + dx, 0, -1.05),       // waiting on the ice, not on a block yet
     label: (i, text, lit) => { idx[i].textContent = text; idx[i].classList.toggle('lit', lit); },
     nearest: px => Math.max(0, Math.min(n - 1, Math.round(px / GAP + (n - 1) / 2))),
     // Corner points for the camera: the full width of the row, penguins included.

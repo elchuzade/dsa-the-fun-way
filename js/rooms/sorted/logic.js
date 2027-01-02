@@ -1,8 +1,7 @@
 // Room 1: the sorted corridor. Two sum on a sorted array.
 // Pure logic: no DOM here, so it can be replayed, undone and tested.
 
-import { markRun } from '../../engine/codegen.js';
-import { applyPair, bruteCode, bruteExplain, bruteHint, bruteSummary } from '../shared/brute.js';
+import { applyPair, bruteCode, bruteExplain, bruteHint, bruteSummary, dueStep, stepPair, PAIR_LINES } from '../shared/brute.js';
 import { pairRow } from '../shared/rows.js';
 
 export const NUMS = [1, 3, 5, 9, 12, 16, 20];
@@ -31,23 +30,37 @@ export function initial(mode) {
     rules: {}, ruleOrder: [],               // '>' or '<'  ->  which penguin steps
     weighs: 0, met: false,
     warn: null,                             // the last step went the wrong way: { who, from, to }
-    brute: [],                              // pairs tested by hand
-    solved: false, found: null, last: null,
+    at: { i: null, j: null }, brute: [],    // brute force: the penguins and the pairs tested
+    solved: false, found: null, ran: [],
   };
 }
 
 export const solved = s => s.solved;
 export const counter = s => ({ label: 'checks', value: s.mode === 'brute' ? s.brute.length : s.weighs });
 
+// The step that has to come next, whatever the player thinks; null when it is their call.
+export const due = s => (s.solved ? null
+  : s.mode === 'brute' ? dueStep(s.at, s.brute, N)
+  : s.total === TARGET ? 'found' : null);
+
 // Returns { state, fx } when the action is accepted, { reject } when it is not.
 export function apply(prev, a) {
   if (prev.solved) return { reject: null };
-  if ((a.t === 'pair') !== (prev.mode === 'brute')) return { reject: null };
+  const step = due(prev);
+  if (step ? a.t !== 'tick' : a.t !== 'tick' && (a.t === 'pair') !== (prev.mode === 'brute')) return { reject: step ? hint(prev) : null };
   const s = structuredClone(prev);
   let fx = {};
-  let cond = null;
 
   switch (a.t) {
+    case 'tick': {
+      if (!step) return { reject: null };
+      if (step === 'found') {
+        s.solved = true; s.found = [s.left, s.right];
+        s.ran = ['r.if.==', 'r.do.=='];
+      } else { stepPair(s.at, step); s.ran = PAIR_LINES[step]; }
+      fx.tick = step;
+      break;
+    }
     case 'pair': {
       const r = applyPair(s, a, NUMS, TARGET);
       if (!r.fx) return r;
@@ -59,6 +72,7 @@ export function apply(prev, a) {
       s[a.who] = a.who === 'left' ? 0 : N - 1;
       s.wake.push(a.who);
       fx.wake = a.who;
+      s.ran = ['r.' + a.who];
       break;
     }
     case 'weigh': {
@@ -70,14 +84,14 @@ export function apply(prev, a) {
       s.total = s.lastTotal = NUMS[s.left] + NUMS[s.right];
       s.weighs++;
       fx.weigh = true;
-      if (s.total === TARGET) { s.solved = true; s.found = [s.left, s.right]; }
+      s.ran = ['r.while', 'r.total'];
       break;
     }
     case 'step': {
       if (s[a.who] === null) return { reject: 'That penguin is asleep. Tap it to wake it.' };
       if (s.total === null)
         return { reject: 'The penguins will not move blind. Tap the crate to add up their blocks first.' };
-      cond = s.total > TARGET ? '>' : '<';
+      const cond = s.total > TARGET ? '>' : '<';
       const rule = s.rules[cond];
       if (rule && rule !== a.who) {
         return {
@@ -94,12 +108,12 @@ export function apply(prev, a) {
       s.warn = (cond === '>') === (a.who === 'left')
         ? { who: a.who, from, to: NUMS[s.left] + NUMS[s.right] } : null;
       fx.step = a.who;
+      s.ran = ['r.if.' + cond, 'r.do.' + cond];
       break;
     }
     default:
       return { reject: null };
   }
-  s.last = { ...a, cond };
   return { state: s, fx };
 }
 
@@ -131,33 +145,22 @@ function penguinCode(s) {
         })),
       });
     }
-    // One pass is a straight line of code. A second pass repeats it: fold into a loop.
-    if (s.weighs >= 2) {
-      tree.push({ k: 'r.while', op: 'while', cond: ['<', 'left', 'right'], body });
-    } else {
-      tree.push(...body);
-    }
+    tree.push({ k: 'r.while', op: 'while', cond: ['<', 'left', 'right'], body });
   }
-
-  // Mark what the last move ran.
-  const a = s.last;
-  const run = new Set();
-  if (a?.t === 'wake') run.add(a.who === 'left' ? 'r.left' : 'r.right');
-  if (a?.t === 'weigh') {
-    run.add('r.total');
-    if (s.solved) { run.add('r.if.=='); run.add('r.do.=='); }
-  }
-  if (a?.t === 'step') { run.add('r.if.' + a.cond); run.add('r.do.' + a.cond); }
-  return markRun(tree, run);
+  return tree;
 }
 
-export const code = (s, beat = {}) => (s.mode === 'brute' ? bruteCode(s, N, beat.after) : penguinCode(s));
+export const code = s => (s.mode === 'brute' ? bruteCode(s) : penguinCode(s));
+
+// Live values, written behind the loops.
+export const notes = s => (s.mode === 'brute' ? { 'b.fori': `i = ${s.at.i}`, 'b.forj': `j = ${s.at.j ?? '–'}` }
+  : { 'r.while': `left = ${s.left}, right = ${s.right}` });
 
 // ---- words ---------------------------------------------------------------
 
 export function hint(s) {
   if (s.solved) return '';
-  if (s.mode === 'brute') return bruteHint(s, TARGET);
+  if (s.mode === 'brute') return bruteHint(s, NUMS, TARGET);
   if (s.met) return 'The penguins met and the door is still shut. Undo and rethink a rule.';
   if (s.warn) {
     const { who, from, to } = s.warn, up = to > from;
@@ -172,6 +175,7 @@ export function hint(s) {
     return s.weighs === 0
       ? 'Tap the crate to add up the two blocks the penguins stand on.'
       : 'Tap the crate to add up the new pair.';
+  if (s.total === TARGET) return `${s.total} is exactly the target. Tap the crate to return the two positions.`;
   return s.total > TARGET
     ? `${s.total} is too big. Tap the right penguin: it steps to a smaller block.`
     : `${s.total} is too small. Tap the left penguin: it steps to a bigger block.`;
@@ -209,16 +213,17 @@ export function explain(s) {
   };
 }
 
-// What every variable holds right now. at: the loop counters the penguins are acting
-// out at this moment, such as { i: 1, j: 4 }. null = no value yet.
-export const values = (s, at = {}) => ({
+// What every variable holds right now. null = no value yet.
+export const values = s => ({
   numbers: NUMS, target: TARGET,
-  ...(s.mode === 'brute' ? { i: at.i ?? null, j: at.j ?? null } : { left: s.left, right: s.right, total: s.total }),
+  ...(s.mode === 'brute' ? s.at : { left: s.left, right: s.right, total: s.total }),
 });
 
 // The right next move in the smart approach. Played to the end it gives the full code
 // that a player can then try to write from memory.
-export const next = s => (s.left === null ? { t: 'wake', who: 'left' }
+export const next = s => (due(s) ? { t: 'tick' }
+  : s.mode === 'brute' ? { t: 'pair', a: s.at.i, b: s.at.j }
+  : s.left === null ? { t: 'wake', who: 'left' }
   : s.right === null ? { t: 'wake', who: 'right' }
   : s.total === null ? { t: 'weigh' }
   : { t: 'step', who: s.total > TARGET ? 'right' : 'left' });

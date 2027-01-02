@@ -34,10 +34,8 @@ export function createProjector(root) {
   const title = root.querySelector('.p-title');
   const ctx = root.querySelector('.p-ctx');
   const code = root.querySelector('.p-code');
-  const chip = root.querySelector('.p-fold');
   let prev = new Map();
   let shown = new Map();    // live comments on screen: line key -> text
-  let chipTimer = 0;
   let mark = '#';           // the language's comment marker
 
   const panel = root.querySelector('.p-why');
@@ -222,7 +220,6 @@ export function createProjector(root) {
         return d;
       }));
       code.innerHTML = '';
-      chip.classList.remove('show');
       root.classList.remove('asking');
       dock();
     },
@@ -230,7 +227,7 @@ export function createProjector(root) {
     // silent: draw without marking anything as new (used when a room is reopened).
     paint(lines, { silent = false } = {}) {
       code.innerHTML = '';
-      let focus = null, end = null, folded = false;
+      let focus = null, end = null;
       const q = h('div', 'ln question', `${mark} ${question}`);
       q.dataset.k = 'ask';
       q.tabIndex = 0;
@@ -251,7 +248,6 @@ export function createProjector(root) {
           d.classList.add('hot');
           focus = focus || d;
           end = d;
-          if (l.loop && !prev.has(l.k)) folded = true;
         } else if (l.run) {
           d.classList.add('run');
           focus = focus || d;
@@ -269,19 +265,9 @@ export function createProjector(root) {
       const fit = (code.clientWidth - 22) / (longest * 0.605);
       code.style.setProperty('--fit', Math.max(8.9, Math.min(13, fit)) + 'px');
       reveal(focus, end);
-      if (folded) {
-        chip.classList.add('show');
-        clearTimeout(chipTimer);
-        chipTimer = setTimeout(() => chip.classList.remove('show'), 2600);
-      }
     },
 
-    // Repaint only if the code itself changed.
-    update(lines) {
-      if (lines.length !== prev.size || lines.some(l => prev.get(l.k) !== l.t)) this.paint(lines);
-    },
-
-    // The lines being acted out right now, and the live values behind the loops.
+    // The lines the last tap ran, and the live values behind the loops.
     mark({ lit, notes = {} }, { silent = false } = {}) {
       let first = null, last = null;
       const now = new Map();

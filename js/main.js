@@ -9,7 +9,7 @@
 
 import { rooms, upcoming } from './rooms/index.js';
 import { createProjector } from './engine/projector.js';
-import { LANGS, langById, render, signature, contextLines, needsFallback } from './engine/codegen.js';
+import { LANGS, langById, render, markRun, signature, contextLines, needsFallback } from './engine/codegen.js';
 import { explainLine, explainContext, explainQuestion, wordsFor } from './engine/explain.js';
 import { load, save } from './engine/store.js';
 import { sfx, setSound, buzz } from './engine/sound.js';
@@ -72,14 +72,24 @@ function clearSay() {
 // ---- playing a room ------------------------------------------------------
 
 // State is never stored: it is rebuilt by replaying the saved moves.
-function replay(room, mode, history) {
+function replay(room, mode, { history, solved }) {
   let state = room.initial(mode.id);
   const kept = [];
-  for (const a of history) {
+  const play = a => {
     const r = room.apply(state, a);
-    if (!r.state) break;
-    state = r.state;
-    kept.push(a);
+    if (r.state) { state = r.state; kept.push(a); }
+    return !!r.state;
+  };
+  // Games saved when one tap did several steps do not have the steps in between: add them.
+  const ticks = () => { while (room.due(state) && play({ t: 'tick' })); };
+  for (const a of history) {
+    if (a.t !== 'tick') ticks();
+    if (!play(a)) break;
+  }
+  if (solved && !room.solved(state)) {
+    const before = state, n = kept.length;
+    ticks();
+    if (!room.solved(state)) { state = before; kept.length = n; }       // started again after solving it
   }
   return { state, kept };
 }
@@ -89,26 +99,12 @@ const countText = (room, state) => {
   return `${c.value} ${c.value === 1 ? c.label.replace(/s$/, '') : c.label}`;
 };
 
-let rendering = false;
-
-// What every variable holds at this moment of the act, for the strip under the code.
-function showValues(b) {
-  const at = {};
-  for (const note of Object.values(b?.notes ?? {})) {
-    for (const [, name, v] of note.matchAll(/(\w+) = ([^\s,]+)/g)) at[name] = v === '–' ? null : +v;
-  }
-  projector.values(cur.room.values(b?.pending ? cur.before ?? cur.state : cur.state, at));
-}
-
 function refresh(opts = {}, fx = {}) {
   const { room, state, view, rec } = cur;
-  cur.beat = null;
-  rendering = true;
   view.render(state, fx);
-  rendering = false;
-  projector.paint(render(room.code(state, cur.beat ?? {}), lang(), metaOf(room, cur.mode)), opts);
-  if (cur.beat) projector.mark(cur.beat, opts);
-  showValues(cur.beat);
+  projector.paint(render(markRun(room.code(state), new Set(state.ran)), lang(), metaOf(room, cur.mode)), opts);
+  projector.mark({ lit: opts.silent ? null : state.ran, notes: room.notes(state) }, opts);
+  projector.values(room.values(state));
   setHint(room.hint(state));
   counterEl.textContent = countText(room, state);
   undoBtn.disabled = rec.history.length === 0;
@@ -121,15 +117,6 @@ const about = () => ({ room: cur.room.id, approach: cur.mode.id, language: lang(
 
 const api = {
   say,
-  // What the room is acting out right now: { lit: [line keys], notes: { key: 'i = 1' }, after }
-  beat(b) {
-    if (!cur) return;
-    cur.beat = b;
-    if (rendering) return;            // refresh() paints it
-    projector.update(render(cur.room.code(cur.state, b), lang(), metaOf(cur.room, cur.mode)));
-    projector.mark(b);
-    showValues(b);
-  },
   act(action) {
     if (!cur) return false;
     const r = cur.room.apply(cur.state, action);
@@ -142,7 +129,6 @@ const api = {
     if (!cur.played) { cur.played = true; track('dsa_played', about()); }
     cur.rec.history.push(action);
     const had = cur.state.warn;
-    cur.before = cur.state;
     cur.state = r.state;
     const won = cur.room.solved(cur.state);
     if (won) { cur.rec.solved = true; cur.rec.count = countText(cur.room, cur.state); track('dsa_solved', { ...about(), result: cur.rec.count }); }
@@ -161,7 +147,7 @@ async function enter(room, mode) {
   leave();
   const mine = ++visit;
   const rec = record(room, mode);
-  const { state, kept } = replay(room, mode, rec.history);
+  const { state, kept } = replay(room, mode, rec);
   rec.history = kept;
   show(playEl);
   const L = lang();
@@ -224,7 +210,7 @@ function undo() {
   hideResult();
   clearSay();
   cur.rec.history.pop();
-  cur.state = replay(cur.room, cur.mode, cur.rec.history).state;
+  cur.state = replay(cur.room, cur.mode, { history: cur.rec.history }).state;
   persist();
   refresh({}, { undo: true });
   sfx.tick();

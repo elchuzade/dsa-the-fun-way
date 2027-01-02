@@ -2,8 +2,7 @@
 // Brute force looks ahead from every block; the smart way keeps waiting blocks on a stack.
 // Pure logic, no DOM.
 
-import { markRun } from '../../engine/codegen.js';
-import { loopTexts } from '../shared/brute.js';
+import { loopTexts, dueStep, stepPair, pairLoops, PAIR_LINES } from '../shared/brute.js';
 import { row } from '../shared/rows.js';
 
 export const NUMS = [20, 12, 9, 3, 5, 7, 16];
@@ -23,9 +22,10 @@ export const modes = [
 
 export function initial(mode) {
   return {
-    mode, res: NUMS.map(() => null), solved: false, last: null, warn: null,
-    tests: [],                        // brute force: the pairs looked at
-    i: 0, stack: [], moves: 0, pops: 0, run: 0, twice: false,
+    mode, res: NUMS.map(() => null), solved: false, warn: null, ran: [],
+    ready: false,                     // the answers exist, all 0
+    at: { i: null, j: null }, tests: [],        // brute force: the penguins and the pairs looked at
+    i: null, pile: false, stack: [], stacked: false, moves: 0, pops: 0, run: 0, twice: false,
   };
 }
 
@@ -33,48 +33,61 @@ export const solved = s => s.solved;
 export const counter = s => (s.mode === 'brute'
   ? { label: 'checks', value: s.tests.length } : { label: 'moves', value: s.moves });
 
-// Brute force: the pair to look at next, or null when every block is done.
-export function nextTest(s) {
-  if (!s.tests.length) return [0, 1];
-  let [i, j] = s.tests[s.tests.length - 1];
-  if (s.res[i] !== null || j === N - 1) { i++; j = i; }
-  return i < N - 1 ? [i, j + 1] : null;
-}
+// The step that has to come next, whatever the player thinks; null when it is their call.
+export const due = s => (s.solved || s.warn ? null
+  : !s.ready ? 'answer'
+  : s.mode === 'brute' ? dueStep(s.at, s.tests, N, s.at.i !== null && s.res[s.at.i] !== null)
+  : !s.pile ? 'stack'
+  : s.i === null || s.stacked ? 'i' : null);
 
 export function apply(prev, a) {
   if (prev.solved) return { reject: null };
   if (prev.warn) return { reject: 'That last move went wrong. Tap Undo to take it back.' };
-  const s = structuredClone(prev);
-  let fx;
+  const s = structuredClone(prev), step = due(prev);
+  if (step) {
+    if (a.t !== 'tick') return { reject: hint(prev) };
+    if (step === 'answer') { s.ready = true; s.ran = ['n.res']; }
+    else if (step === 'stack') { s.pile = true; s.ran = ['n.stack']; }
+    else if (s.mode === 'brute') { stepPair(s.at, step); s.ran = PAIR_LINES[step]; }
+    else {
+      s.i = s.i === null ? 0 : s.i + 1;
+      s.stacked = false;
+      s.solved = s.i === N;           // the loop is over
+      s.ran = s.solved ? ['n.ret'] : ['n.for'];
+    }
+    return { state: s, fx: { tick: step } };
+  }
   if (s.mode === 'brute') {
     if (a.t !== 'pair') return { reject: null };
-    const [i, j] = nextTest(s);
+    const { i, j } = s.at;
     if (a.a !== i || a.b !== j) return { reject: `The j-penguin checks one block at a time. Next: ${NUMS[j]}.` };
     const hit = NUMS[j] > NUMS[i];
     s.tests.push([i, j]);
     if (hit) s.res[i] = NUMS[j];
-    s.solved = !nextTest(s);
-    fx = { pair: { i, j, hit } };
-  } else {
-    const top = s.stack[s.stack.length - 1], num = NUMS[s.i];
-    if (a.t === 'pop') {
-      if (top === undefined) return { reject: null };
-      if (NUMS[top] > num) return { reject: `${num} is not bigger than ${NUMS[top]}, so ${NUMS[top]} has to keep waiting.` };
-      s.stack.pop();
-      s.res[top] = num;
-      s.pops++;
-      if (++s.run === 2) s.twice = true;
-      fx = { pop: top };
-    } else if (a.t === 'push') {
-      s.stack.push(s.i);
-      if (top !== undefined && NUMS[top] < num) s.warn = { top: NUMS[top], num };
-      else { s.i++; s.solved = s.i === N; }
-      s.run = 0;
-      fx = { push: true };
-    } else return { reject: null };
-    s.moves++;
+    s.solved = i === N - 2;           // the last block has nothing to its right
+    s.ran = ['b.in.if', ...(hit ? ['b.in.ret', 'b.in.brk'] : []), ...(s.solved ? ['n.ret'] : [])];
+    return { state: s, fx: { pair: { i, j, hit } } };
   }
-  s.last = a;
+  const top = s.stack[s.stack.length - 1], num = NUMS[s.i];
+  let fx;
+  if (a.t === 'pop') {
+    if (top === undefined) return { reject: null };
+    if (NUMS[top] > num) return { reject: `${num} is not bigger than ${NUMS[top]}, so ${NUMS[top]} has to keep waiting.` };
+    s.stack.pop();
+    s.res[top] = num;
+    s.pops++;
+    if (++s.run === 2) s.twice = true;
+    s.ran = ['n.while', 'n.pop'];
+    fx = { pop: top };
+  } else if (a.t === 'push') {
+    s.stack.push(s.i);
+    if (top !== undefined && NUMS[top] < num) s.warn = { top: NUMS[top], num };
+    else s.stacked = true;
+    s.run = 0;
+    s.ran = ['n.push'];
+    fx = { push: true };
+  } else return { reject: null };
+  s.moves++;
   return { state: s, fx };
 }
 
@@ -82,33 +95,22 @@ export function apply(prev, a) {
 
 const resDecl = { k: 'n.res', op: 'decl', type: 'res' }, ret = { k: 'n.ret', op: 'retres' };
 
-function bruteTree(s, after) {
-  const k = s.tests.length;
-  if (!k) return [];
-  const [li] = s.tests[k - 1], next = nextTest(s);
-  const found = s.res.some(v => v !== null);
-  const test = (key, a, b, loop) => [{
-    k: key, op: 'if',
-    branches: [{ k: key + '.if', cond: ['>', ['at', b], ['at', a]], body: [
-      { k: key + '.ret', op: 'set', i: a, e: ['at', b] },
-      ...(loop && found ? [{ k: key + '.brk', op: 'break' }] : [])] }],
-  }];
-  const tree = [resDecl];
-  if (li > 0 || (after && next && next[0] !== li)) {
-    tree.push({ k: 'b.fori', op: 'for', v: 'i', from: 0, body: [
-      { k: 'b.forj2', op: 'for', v: 'j', from: ['+', 'i', 1], body: test('b.in2', 'i', 'j', true) }] });
-  } else if (k === 1) tree.push(...test('b.0', 0, 1, false));
-  else tree.push({ k: 'b.forj', op: 'for', v: 'j', from: 1, body: test('b.in', 0, 'j', true) });
+function bruteTree(s) {
+  const tree = [resDecl, ...pairLoops(s.at, s.tests.length > 0, [{
+    k: 'b.in', op: 'if',
+    branches: [{ k: 'b.in.if', cond: ['>', ['at', 'j'], ['at', 'i']], body: [
+      { k: 'b.in.ret', op: 'set', i: 'i', e: ['at', 'j'] },
+      ...(s.res.some(v => v !== null) ? [{ k: 'b.in.brk', op: 'break' }] : [])] }],
+  }])];
   if (s.solved) tree.push(ret);
   return tree;
 }
 
 function stackTree(s) {
-  if (!s.moves) return [];
-  const tree = [];
-  if (s.pops) tree.push(resDecl);
-  tree.push({ k: 'n.stack', op: 'decl', type: 'stack' });
-  const pushes = s.moves - s.pops, body = [];
+  const tree = [resDecl];
+  if (s.pile) tree.push({ k: 'n.stack', op: 'decl', type: 'stack' });
+  if (s.i === null) return tree;
+  const body = [];
   if (s.pops) {
     const cond = ['and', ['filled'], ['<', ['at', ['top']], ['at', 'i']]];
     const pop = { k: 'n.pop', op: 'popset', e: ['at', 'i'] };
@@ -116,35 +118,47 @@ function stackTree(s) {
     body.push(s.twice ? { k: 'n.while', op: 'while', cond, body: [pop] }
       : { k: 'n.test', op: 'if', branches: [{ k: 'n.while', cond, body: [pop] }] });
   }
-  body.push({ k: 'n.push', op: 'push', e: pushes === 1 ? 0 : 'i' });
-  if (pushes === 1) tree.push(...body);
-  else tree.push({ k: 'n.for', op: 'for', v: 'i', from: 0, body });
+  if (s.moves > s.pops) body.push({ k: 'n.push', op: 'push', e: 'i' });
+  tree.push({ k: 'n.for', op: 'for', v: 'i', from: 0, body });
   if (s.solved) tree.push(ret);
   return tree;
 }
 
-export function code(s, beat = {}) {
-  const run = { push: ['n.push'], pop: ['n.while', 'n.pop'] }[s.last?.t] || [];
-  return markRun(s.mode === 'brute' ? bruteTree(s, beat.after) : stackTree(s), new Set(run));
-}
+export const code = s => (!s.ready ? [] : s.mode === 'brute' ? bruteTree(s) : stackTree(s));
+
+// Live values, written behind the loops.
+export const notes = s => (s.mode === 'brute' ? { 'b.fori': `i = ${s.at.i}`, 'b.forj': `j = ${s.at.j ?? '–'}` }
+  : { 'n.for': `i = ${Math.min(s.i ?? 0, N - 1)}` });
 
 // ---- words ----------------------------------------------------------------
 
 export function hint(s) {
   if (s.solved) return '';
+  const step = due(s);
   if (s.mode === 'brute') {
-    const [i, j] = nextTest(s);
-    return s.tests.length
-      ? `Is ${NUMS[j]} the next bigger number for ${NUMS[i]}? Tap the j-penguin to check.`
-      : `For every block, find the first bigger number to its right. Tap the j-penguin to compare ${NUMS[j]} with ${NUMS[i]}.`;
+    const { i, j } = s.at;
+    if (step === 'answer') return 'For every block, find the first bigger number to its right. Tap the i-penguin to get the answers ready: all 0.';
+    if (step === 'i') {
+      return i === null ? 'Tap the i-penguin to start on the first block: i = 0.'
+        : s.res[i] !== null ? `${s.res[i]} is the answer for ${NUMS[i]}, so stop looking. Tap the i-penguin to step on: i = ${i + 1}.`
+          : `Nothing bigger than ${NUMS[i]}: its answer stays 0. Tap the i-penguin to step on: i = ${i + 1}.`;
+    }
+    if (step === 'j') {
+      return j === null ? `Now j starts right after i. Tap the j-penguin: j = ${i + 1}.`
+        : `${NUMS[j]} is not bigger than ${NUMS[i]}. Tap the j-penguin to step on: j = ${j + 1}.`;
+    }
+    return `Is ${NUMS[j]} bigger than ${NUMS[i]}? Tap the ${NUMS[j]} to check.`;
+  }
+  if (step === 'answer') return 'Every block waits for the next bigger number. Tap the plate to get the answers ready: all 0.';
+  if (step === 'stack') return 'Blocks will wait on this plate. Tap it again to start with an empty stack.';
+  if (step === 'i') {
+    return s.i === null ? 'Tap the penguin to start on the first block: i = 0.'
+      : s.i === N - 1 ? 'That was the last block. Whoever still waits keeps the answer 0. Tap the penguin to finish.'
+        : `${NUMS[s.i]} waits on the stack. Tap the penguin to step on: i = ${s.i + 1}.`;
   }
   if (s.warn) return `${s.warn.top} is now buried under ${s.warn.num}, the bigger number it was waiting for. Undo and free it first.`;
   const num = NUMS[s.i], top = s.stack[s.stack.length - 1];
-  if (top === undefined) {
-    return s.moves
-      ? `Nobody is waiting. Tap ${num} to put it on the stack.`
-      : `Every block waits for the next bigger number. Tap ${num} to let it wait on the stack.`;
-  }
+  if (top === undefined) return `Nobody is waiting. Tap ${num} to put it on the stack.`;
   return num > NUMS[top]
     ? `${num} is the bigger number ${NUMS[top]} waits for. Tap the ${NUMS[top]} on the stack to free it.`
     : `${num} is not bigger than ${NUMS[top]}. Tap the ${num} to stack it on top.`;
@@ -172,25 +186,24 @@ export function explain(s) {
     'n.pop': 'Take the top block off. This block is its answer.',
     'n.push': 'Put this block on the stack to wait.',
   };
-  for (const k of ['b.0', 'b.in', 'b.in2']) {
-    out[k + '.if'] = 'Is the later block bigger?';
-    out[k + '.ret'] = 'Save it as the answer.';
-    out[k + '.brk'] = 'Stop looking: the first bigger one is enough.';
-  }
+  out['b.in.if'] = 'Is the later block bigger?';
+  out['b.in.ret'] = 'Save it as the answer.';
+  out['b.in.brk'] = 'Stop looking: the first bigger one is enough.';
   return out;
 }
 export const words = mode => (mode === 'brute' ? {} : { i: 'Position of the penguin. Positions start at 0.' });
 
-// What every variable holds right now. at: the loop counters the penguins are acting
-// out at this moment, such as { i: 1, j: 4 }. null = no value yet.
-export const values = (s, at = {}) => ({
-  numbers: NUMS, answer: s.res.map(x => x ?? 0),
-  ...(s.mode === 'brute' ? { i: at.i ?? null, j: at.j ?? null } : { i: at.i ?? Math.min(s.i, N - 1), stack: s.stack }),
+// What every variable holds right now. null = no value yet.
+export const values = s => ({
+  numbers: NUMS, answer: s.ready ? s.res.map(x => x ?? 0) : null,
+  ...(s.mode === 'brute' ? s.at : { i: s.i === null ? null : Math.min(s.i, N - 1), stack: s.pile ? s.stack : null }),
 });
 
 // The right next move in the smart approach. Played to the end it gives the full code
 // that a player can then try to write from memory.
-export const next = s => ({ t: s.stack.length && NUMS[s.stack.at(-1)] < NUMS[s.i] ? 'pop' : 'push' });
+export const next = s => (due(s) ? { t: 'tick' }
+  : s.mode === 'brute' ? { t: 'pair', a: s.at.i, b: s.at.j }
+  : { t: s.stack.length && NUMS[s.stack.at(-1)] < NUMS[s.i] ? 'pop' : 'push' });
 
 // Rows for testing a typed solution: [what it tests, ...arguments]. They are the follow-up
 // questions of an interviewer, so that a solution which only works on this room's row is caught.

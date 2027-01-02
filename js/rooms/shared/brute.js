@@ -1,80 +1,66 @@
 // Brute force: test pairs of blocks by hand. Works in any room with a row of
 // blocks, so the logic lives here. Pure, no DOM.
 //
-// A room in brute mode keeps  s.brute = [[i, j], ...]  plus s.solved / s.found.
+// A room in brute mode keeps  s.at = { i, j }  (where the penguins stand, null = not yet)
+// and the pairs tested so far,  [[i, j], ...].  One tap is one step of the program:
+// i steps on, j steps on, or the pair they stand on is tested.
 
-import { markRun } from '../../engine/codegen.js';
-
-export const allPairs = n => {
-  const out = [];
-  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) out.push([i, j]);
-  return out;
-};
-
-// The pair brute force must test next, or null when every pair is done.
-export const nextPair = (s, n) => allPairs(n)[s.brute.length] || null;
+// The step that has to come next: 'i', 'j', or null when the pair is ready to be tested.
+// found: the block under i has its answer, so its row is over early.
+export function dueStep({ i, j }, tests, n, found = false) {
+  if (i === null) return 'i';
+  if (j === null) return 'j';
+  const last = tests[tests.length - 1];
+  if (!last || last[0] !== i || last[1] !== j) return null;
+  return found || j === n - 1 ? 'i' : 'j';
+}
+export function stepPair(at, who) {
+  if (who === 'i') { at.i = at.i === null ? 0 : at.i + 1; at.j = null; }
+  else at.j = (at.j ?? at.i) + 1;
+}
+export const PAIR_LINES = { i: ['b.fori'], j: ['b.forj'] };
 
 // Mutates s (already a copy). Returns { fx } if the test happened, { reject } if not.
 // Brute force may not guess: it has no eyes, so it tests every pair in order.
 export function applyPair(s, a, nums, target) {
-  const i = Math.min(a.a, a.b), j = Math.max(a.a, a.b);
-  if (i === j) return { reject: null };
-  const next = nextPair(s, nums.length);
-  if (!next) return { reject: 'Every pair has been tested.' };
-  if (i !== next[0] || j !== next[1]) {
-    return {
-      reject: `Brute force cannot see the numbers, so it cannot guess. It tests every pair in order. Next: ${nums[next[0]]} with ${nums[next[1]]}.`,
-    };
+  const { i, j } = s.at;
+  if (Math.min(a.a, a.b) !== i || Math.max(a.a, a.b) !== j) {
+    return { reject: `Brute force cannot see the numbers, so it cannot guess. It tests every pair in order. Next: ${nums[i]} with ${nums[j]}.` };
   }
-  const sum = nums[i] + nums[j];
+  const sum = nums[i] + nums[j], hit = sum === target;
   s.brute.push([i, j]);
-  if (sum === target) { s.solved = true; s.found = [i, j]; }
-  return { fx: { pair: { i, j, sum, hit: sum === target } } };
+  s.ran = ['b.in.if'];
+  if (hit) { s.solved = true; s.found = [i, j]; s.ran.push('b.in.ret'); }
+  return { fx: { pair: { i, j, hit } } };
 }
 
-// One test: if nums[a] + nums[b] == target, return [a, b].
-const check = (k, a, b) => ({
-  k, op: 'if',
+// The loops appear when the penguins first step, the test when it is first made.
+// body: the nodes inside the inner loop.
+export const pairLoops = ({ i, j }, tested, body) => (i === null ? [] : [{
+  k: 'b.fori', op: 'for', v: 'i', from: 0,
+  body: j === null && !tested ? [] : [{ k: 'b.forj', op: 'for', v: 'j', from: ['+', 'i', 1], body: tested ? body : [] }],
+}]);
+export const bruteCode = s => pairLoops(s.at, s.brute.length > 0, [{
+  k: 'b.in', op: 'if',
   branches: [{
-    k: k + '.if',
-    cond: ['==', ['+', ['at', a], ['at', b]], 'target'],
-    body: [{ k: k + '.ret', op: 'ret', a, b }],
+    k: 'b.in.if', cond: ['==', ['+', ['at', 'i'], ['at', 'j']], 'target'],
+    body: [{ k: 'b.in.ret', op: 'ret', a: 'i', b: 'j' }],
   }],
-});
+}]);
 
-// The first tests are single checks; the repeats fold into a loop, then a loop of loops.
-// after: the test is over and the penguins are moving on. When a row has just
-// ended, that is the moment the outer loop steps.
-export function bruteCode(s, n, after = false) {
-  const k = s.brute.length;
-  if (!k) return [];
-  const [li, lj] = s.brute[k - 1];
-  const rowDone = after && !s.solved && lj === n - 1;
-  let tree, last;
-  if (li > 0 || rowDone) {
-    tree = [{
-      k: 'b.fori', op: 'for', v: 'i', from: 0,
-      body: [{ k: 'b.forj2', op: 'for', v: 'j', from: ['+', 'i', 1], body: [check(last = 'b.in2', 'i', 'j')] }],
-    }];
-  } else if (k === 1) {
-    tree = [check(last = 'b.0', 0, 1)];
-  } else {
-    tree = [{ k: 'b.forj', op: 'for', v: 'j', from: 1, body: [check(last = 'b.in', 0, 'j')] }];
+export function bruteHint(s, nums, target) {
+  const { i, j } = s.at, n = nums.length, due = dueStep(s.at, s.brute, n);
+  if (due === 'i') {
+    return i === null
+      ? `Brute force tests every pair until one adds up to ${target}. Tap the i-penguin to start: i = 0.`
+      : `${nums[i]} fits with none of them. Tap the i-penguin to step on: i = ${i + 1}.`;
   }
-  // Mark the check that just ran.
-  return markRun(tree, new Set(s.solved ? [last + '.if', last + '.ret'] : [last + '.if']));
-}
-
-// Line keys for the view, in every form the code above can take.
-export const LINES = {
-  outer: ['b.fori'], inner: ['b.forj', 'b.forj2'],
-  test: ['b.0.if', 'b.in.if', 'b.in2.if'], hit: ['b.0.ret', 'b.in.ret', 'b.in2.ret', 'b.in.brk', 'b.in2.brk'],
-};
-
-export function bruteHint(s, target) {
-  const k = s.brute.length;
-  if (!k) return `Brute force tests every pair until one adds up to ${target}. Tap the j-penguin to test the dashed block.`;
-  return `${k} ${k === 1 ? 'pair' : 'pairs'} tested, none adds up to ${target}. Tap the j-penguin to test the dashed block.`;
+  if (due === 'j') {
+    return j === null
+      ? `Now j starts right after i. Tap the j-penguin: j = ${i + 1}.`
+      : `${nums[i]} + ${nums[j]} is ${nums[i] + nums[j]}, not ${target}. Tap the j-penguin to step on: j = ${j + 1}.`;
+  }
+  return `Do ${nums[i]} and ${nums[j]} add up to ${target}? Tap the ${nums[j]} to check.`;
 }
 
 export function bruteSummary(s, nums) {
@@ -91,14 +77,13 @@ export function bruteSummary(s, nums) {
 // What each line does, for a player who taps it.
 export const loopTexts = {
   'b.fori': 'Outer loop: the i-penguin visits each block.',
-  'b.forj': 'Loop: the j-penguin visits each block after the first.',
-  'b.forj2': 'Inner loop: the j-penguin visits every block after i.',
+  'b.forj': 'Inner loop: the j-penguin visits every block after i.',
 };
 export function bruteExplain() {
-  const out = { ...loopTexts };
-  for (const k of ['b.0', 'b.in', 'b.in2']) {
-    out[k + '.if'] = 'Do these two blocks add up to the target?';
-    out[k + '.ret'] = 'Found it. Return both positions and stop.';
-  }
+  const out = {
+    ...loopTexts,
+    'b.in.if': 'Do these two blocks add up to the target?',
+    'b.in.ret': 'Found it. Return both positions and stop.',
+  };
   return out;
 }

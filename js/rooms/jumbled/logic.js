@@ -1,8 +1,7 @@
 // Room 2: the jumbled corridor. Two sum with a hash map.
 // Pure logic: no DOM here, so it can be replayed, undone and tested.
 
-import { markRun } from '../../engine/codegen.js';
-import { applyPair, bruteCode, bruteExplain, bruteHint, bruteSummary } from '../shared/brute.js';
+import { applyPair, bruteCode, bruteExplain, bruteHint, bruteSummary, dueStep, stepPair, PAIR_LINES } from '../shared/brute.js';
 import { pairRow } from '../shared/rows.js';
 
 export const NUMS = [12, 1, 20, 9, 16, 5, 3];
@@ -26,30 +25,47 @@ export const modes = [
 export function initial(mode) {
   return {
     mode,
-    brute: [],          // pairs tested by hand (brute force only)
+    at: { i: null, j: null }, brute: [],      // brute force: the penguins and the pairs tested
     open: false,        // the wall is lit: seen = {}
-    i: 0,               // the block the penguin stands on
+    i: null,            // the block the penguin stands on
     partner: null,      // target - nums[i], once worked out for this block
     partnerEver: false,
     seen: {},           // number -> index
-    first: [],          // what happened at the very first block, in order
-    solved: false, found: null, done: false, last: null,
+    stored: false,      // this block is on the wall, the penguin has to step on
+    solved: false, found: null, done: false, ran: [],
   };
 }
 
 export const solved = s => s.solved;
-const touched = s => s.i + (s.partner !== null || s.solved ? 1 : 0);
+const touched = s => (s.i ?? 0) + (s.partner !== null || s.solved ? 1 : 0);
 export const counter = s => (s.mode === 'brute'
   ? { label: 'checks', value: s.brute.length }
   : { label: 'blocks', value: Math.min(touched(s), N) });
 
+// The step that has to come next, whatever the player thinks; null when it is their call.
+export const due = s => (s.solved ? null
+  : s.mode === 'brute' ? dueStep(s.at, s.brute, N)
+  : s.open && !s.done && (s.i === null || s.stored) ? 'i' : null);
+
 export function apply(prev, a) {
   if (prev.solved) return { reject: null };
-  if ((a.t === 'pair') !== (prev.mode === 'brute')) return { reject: null };
+  const step = due(prev);
+  if (step ? a.t !== 'tick' : a.t !== 'tick' && (a.t === 'pair') !== (prev.mode === 'brute')) return { reject: step ? hint(prev) : null };
   const s = structuredClone(prev);
   let fx = {};
 
   switch (a.t) {
+    case 'tick': {
+      if (!step) return { reject: null };
+      fx.tick = step;
+      if (s.mode === 'brute') { stepPair(s.at, step); s.ran = PAIR_LINES[step]; break; }
+      s.i = s.i === null ? 0 : s.i + 1;
+      s.partner = null;
+      s.stored = false;
+      s.done = s.i === N;
+      s.ran = ['for'];
+      break;
+    }
     case 'pair': {
       const r = applyPair(s, a, NUMS, TARGET);
       if (!r.fx) return r;
@@ -59,26 +75,25 @@ export function apply(prev, a) {
     case 'open': {
       if (s.open) return { reject: null };
       s.open = true;
-      if (s.i === 0) s.first.push('open');
+      s.ran = ['seen'];
       break;
     }
     case 'partner': {
       if (s.i >= N) return { reject: 'There are no blocks left.' };
+      if (!s.open) return { reject: 'The wall is still dark. Tap it to open it.' };
       if (s.partner !== null) return { reject: null };
       s.partner = TARGET - NUMS[s.i];
       s.partnerEver = true;
-      if (s.i === 0) s.first.push('partner');
+      s.ran = ['p'];
       fx.partner = true;
       break;
     }
     case 'store': {
       if (s.i >= N) return { reject: 'There are no blocks left.' };
-      if (!s.open) { s.open = true; if (s.i === 0) s.first.push('open'); }
+      if (s.partner === null) return { reject: hint(s) };
       s.seen[NUMS[s.i]] = s.i;
-      if (s.i === 0) s.first.push('store');
-      s.i++;
-      s.partner = null;
-      if (s.i >= N) s.done = true;
+      s.stored = true;
+      s.ran = ['st'];
       fx.store = true;
       break;
     }
@@ -95,54 +110,46 @@ export function apply(prev, a) {
       }
       s.solved = true;
       s.found = [s.seen[p], s.i];
+      s.ran = ['if', 'ret'];
       break;
     }
     default:
       return { reject: null };
   }
-  s.last = a;
   return { state: s, fx };
 }
 
 // Language-neutral: js/engine/codegen.js writes it out in the chosen language.
-// beat.after: the penguin is stepping on to the next block, so the loop comes round.
-export function code(s, beat = {}) {
-  if (s.mode === 'brute') return bruteCode(s, N, beat.after);
-  const seen = { k: 'seen', op: 'decl', name: 'seen', type: 'map' };
-  const tree = [];
-  const n = touched(s) + (beat.after && s.i > 0 && s.partner === null ? 1 : 0);
-
-  if (n <= 1) {
-    // Only the first block so far: a straight line of code about nums[0].
-    for (const e of s.first) {
-      if (e === 'open') tree.push(seen);
-      if (e === 'partner') tree.push({ k: 'p', op: 'decl', name: 'partner', e: ['-', 'target', ['at', 0]] });
-      if (e === 'store') tree.push({ k: 'st', op: 'mapset', key: ['at', 0], val: 0 });
-    }
-  } else {
-    // The second block repeats the first: fold into a loop over the row.
-    const body = [];
-    if (s.partnerEver) body.push({ k: 'p', op: 'decl', name: 'partner', e: ['-', 'target', 'num'] });
-    if (s.solved) {
-      body.push({
-        k: 'found', op: 'if',
-        branches: [{ k: 'if', cond: ['has', 'partner'], body: [{ k: 'ret', op: 'ret', a: ['get', 'partner'], b: 'i' }] }],
-      });
-    }
-    if (s.i > 0) body.push({ k: 'st', op: 'mapset', key: 'num', val: 'i' });
-    tree.push(seen, { k: 'for', op: 'enum', body });
+export function code(s) {
+  if (s.mode === 'brute') return bruteCode(s);
+  if (!s.open) return [];
+  const tree = [{ k: 'seen', op: 'decl', name: 'seen', type: 'map' }];
+  if (s.i === null) return tree;
+  const body = [];
+  if (s.partnerEver) body.push({ k: 'p', op: 'decl', name: 'partner', e: ['-', 'target', 'num'] });
+  if (s.solved) {
+    body.push({
+      k: 'found', op: 'if',
+      branches: [{ k: 'if', cond: ['has', 'partner'], body: [{ k: 'ret', op: 'ret', a: ['get', 'partner'], b: 'i' }] }],
+    });
   }
-
-  const run = { open: ['seen'], partner: ['p'], store: ['st'], match: ['if', 'ret'] }[s.last?.t] || [];
-  return markRun(tree, new Set(run));
+  if (Object.keys(s.seen).length) body.push({ k: 'st', op: 'mapset', key: 'num', val: 'i' });
+  tree.push({ k: 'for', op: 'enum', body });
+  return tree;
 }
+
+// Live values, written behind the loops.
+export const notes = s => (s.mode === 'brute' ? { 'b.fori': `i = ${s.at.i}`, 'b.forj': `j = ${s.at.j ?? '–'}` }
+  : { for: `i = ${Math.min(s.i ?? 0, N - 1)}` });
 
 export function hint(s) {
   if (s.solved) return '';
-  if (s.mode === 'brute') return bruteHint(s, TARGET);
+  if (s.mode === 'brute') return bruteHint(s, NUMS, TARGET);
   if (s.done) return 'No blocks are left and the door is still shut. Undo: one block had its partner waiting on the wall.';
-  const num = NUMS[s.i];
   if (!s.open) return 'The blocks are jumbled, so a wall will remember them. Tap the wall to open it.';
+  if (s.i === null) return 'The wall is open and empty. Tap the penguin to start on the first block: i = 0.';
+  const num = NUMS[s.i];
+  if (s.stored) return `${num} is on the wall. Tap the penguin to step on: i = ${s.i + 1}.`;
   const p = s.partner;
   if (p === null) return `Tap the crate: what does ${num} need to reach ${TARGET}?`;
   return p in s.seen
@@ -174,24 +181,23 @@ export function explain(s) {
 }
 export const words = mode => (mode === 'brute' ? {} : { i: 'Position of the penguin. Positions start at 0.' });
 
-// What every variable holds right now. at: the loop counters the penguins are acting
-// out at this moment, such as { i: 1, j: 4 }. null = no value yet.
-export function values(s, at = {}) {
+// What every variable holds right now. null = no value yet.
+export function values(s) {
   const out = { numbers: NUMS, target: TARGET };
-  if (s.mode === 'brute') return { ...out, i: at.i ?? null, j: at.j ?? null };
-  const i = at.i ?? Math.min(s.i, N - 1);
+  if (s.mode === 'brute') return { ...out, ...s.at };
+  const i = s.i === null ? null : Math.min(s.i, N - 1);
   return {
-    ...out, i, current: NUMS[i],
-    // The block just stored still has its partner until the penguin steps on.
-    partner: i < s.i ? TARGET - NUMS[i] : s.partner,
-    seen: new Map(Object.entries(s.seen).sort((a, b) => a[1] - b[1])),      // in the order they were stored
+    ...out, i, current: i === null ? null : NUMS[i], partner: s.partner,
+    seen: s.open ? new Map(Object.entries(s.seen).sort((a, b) => a[1] - b[1])) : null,      // in the order they were stored
     found: s.solved || null,
   };
 }
 
 // The right next move in the smart approach. Played to the end it gives the full code
 // that a player can then try to write from memory.
-export const next = s => (!s.open ? { t: 'open' }
+export const next = s => (due(s) ? { t: 'tick' }
+  : s.mode === 'brute' ? { t: 'pair', a: s.at.i, b: s.at.j }
+  : !s.open ? { t: 'open' }
   : s.partner === null ? { t: 'partner' }
   : { t: s.partner in s.seen ? 'match' : 'store' });
 

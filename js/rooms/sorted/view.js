@@ -4,15 +4,15 @@ import { openStage, V } from '../../engine3d/stage.js';
 import { makeFloe, makeDoor, makePenguin, makeCrate, RING } from '../../engine3d/actors.js';
 import { makeRow } from '../../engine3d/row.js';
 import { mountPairs } from '../shared/pairs.js';
-import { NUMS, TARGET, next } from './logic.js';
+import { NUMS, TARGET, next, due, hint } from './logic.js';
 
 const N = NUMS.length;
 
 export async function mount(host, api, mode) {
-  if (mode === 'brute') return mountPairs(host, api, { nums: NUMS, target: TARGET });
+  if (mode === 'brute') return mountPairs(host, api, { nums: NUMS, target: TARGET, due, hint });
 
   const stage = await openStage(host);
-  let s = null, timer = 0, landing = false, dragging = null, hover = -1;
+  let s = null, timer = 0, moved = -1e9, dragging = null, hover = -1;
 
   makeFloe(stage, 5.6);
   const door = stage.add(makeDoor(stage, TARGET));
@@ -40,10 +40,8 @@ export async function mount(host, api, mode) {
     }
   }
 
-  const beat = lit => api.beat({ lit, notes: { 'r.while': `left = ${s.left}, right = ${s.right}` } });
-  stage.onTick(() => {
-    if (landing && !bots.left.moving() && !bots.right.moving()) { landing = false; beat(['r.while']); }
-  });
+  // A second tap right after the first is ignored, so a double tap is not two steps.
+  const busy = () => performance.now() - moved < 350;
 
   function paint() {
     row.blocks.forEach((b, i) => {
@@ -59,6 +57,8 @@ export async function mount(host, api, mode) {
 
   // Awake, each penguin can only step one way: inward. So a tap is enough.
   const tap = who => {
+    if (busy()) return;
+    if (due(s)) { api.say(hint(s)); return; }
     const ok = api.act(s[who] === null ? { t: 'wake', who } : s.met ? { t: 'weigh' } : { t: 'step', who });
     if (!ok) bots[who].jump();
   };
@@ -91,13 +91,19 @@ export async function mount(host, api, mode) {
       if (who) tap(who); else api.say('The blocks stay put here. Tap a penguin instead.');
     },
   }));
-  stage.grab({ centre: crate.middle, radius: 48, onTap: () => api.act({ t: 'weigh' }) });
+  stage.grab({ centre: crate.middle, radius: 48, onTap: () => {
+    if (s.solved || busy()) return;
+    if (due(s)) api.act({ t: 'tick' });
+    else if (s.total !== null) api.say(hint(s));
+    else api.act({ t: 'weigh' });
+  } });
 
   return {
     render(ns, fx = {}) {
       const first = s === null;
       s = ns;
       clearTimeout(timer);
+      if (Object.keys(fx).length && !fx.undo) moved = performance.now();
       for (const who of ['left', 'right']) { bots[who].asleep = s[who] === null; bots[who].held = false; }
       stand(!first);
       if (fx.wake) bots[fx.wake].jump();
@@ -110,14 +116,7 @@ export async function mount(host, api, mode) {
       if (s.solved && !first) timer = setTimeout(() => { bots.left.cheering = bots.right.cheering = 2.6; }, 350);
       if (s.met && fx.step) door.deny();
 
-      // While a penguin steps, its own lines are lit; when it lands, the loop comes round.
-      const a = s.last;
-      landing = !!fx.step;
-      if (fx.step) beat(['r.if.' + a.cond, 'r.do.' + a.cond]);
-      else if (fx.weigh) beat(s.solved ? ['r.total', 'r.if.==', 'r.do.=='] : ['r.while', 'r.total']);
-      else beat();
-
-      crate.ready = awake && !has && !s.met && !s.solved;
+      crate.ready = awake && (!has || !!due(s)) && !s.met && !s.solved;
       crate.set(s.total, fx.weigh);
       sumL.textContent = has ? `${NUMS[s.left]} + ${NUMS[s.right]} =` : '';
       const c = s.total === TARGET ? '=' : s.total > TARGET ? '>' : '<';

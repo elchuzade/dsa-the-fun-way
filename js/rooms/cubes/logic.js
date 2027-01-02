@@ -4,7 +4,6 @@
 // Every comparison is the player's call: swap the blocks or leave them. A wrong
 // call is carried out so it can be seen, and has to be undone before going on.
 
-import { markRun } from '../../engine/codegen.js';
 import { row } from '../shared/rows.js';
 
 export const NUMS = [11, 5, 14, 17, 2, 8];
@@ -29,12 +28,13 @@ export function initial(mode) {
     mode,
     order: NUMS.map((_, i) => i),     // which block (by starting place) stands where
     checks: 0, swapped: false, temp: null,      // temp: the number kept safe in the last swap
-    warn: null, solved: false, last: null,
-    i: 0, j: 0,
+    warn: null, solved: false, ran: [],
+    i: null, j: null,                 // where the penguins stand (i is split in quicksort); null = not yet
+    did: null,                        // 'swap': the blocks traded places. 'inc': then split stepped on
     final: [],                        // places that already hold the right block
     // quicksort only
-    lo: 0, hi: N - 1, pivot: false, pivotNum: null, pick: null, flipped: false, todo: [],
-    seen: { pick: false, flip: false, pivot: false, place: false, left: false, right: false, base: false },
+    lo: 0, hi: N - 1, pivot: false, pivotNum: null, pick: null, flipped: false, placed: false, side: null, todo: [],
+    seen: { pick: false, flip: false, pivot: false, split: false, loop: false, inc: false, place: false, left: false, right: false, base: false },
   };
 }
 
@@ -44,15 +44,42 @@ export const at = (s, k) => NUMS[s.order[k]];
 
 const swap = (s, a, b) => { s.temp = at(s, a); [s.order[a], s.order[b]] = [s.order[b], s.order[a]]; };
 
+// The step that has to come next, whatever the player thinks; null when it is their call.
+export function due(s) {
+  if (s.solved || s.warn) return null;
+  if (s.mode === 'brute') {
+    return s.i === null || s.j === N - 1 - s.i ? 'i' : s.j === null ? 'j' : s.did === 'swap' ? 'step' : null;
+  }
+  return s.placed ? 'call' : !s.pivot ? null : s.i === null ? 'split' : s.j === null ? 'j'
+    : s.did === 'swap' ? 'inc' : s.did === 'inc' ? 'step' : null;
+}
+
 export function apply(prev, a) {
   if (prev.solved) return { reject: null };
   if (prev.warn) return { reject: 'That last move went wrong. Tap Undo to take it back.' };
-  const s = structuredClone(prev);
-  if (s.mode === 'brute') s.temp = null;      // in quicksort it lasts for the whole call
-  const r = s.mode === 'brute' ? bubble(s, a) : quick(s, a);
-  if (!r.fx) return r;
-  s.last = a;
-  return { state: s, fx: r.fx };
+  const s = structuredClone(prev), step = due(prev), brute = s.mode === 'brute';
+  if (brute) s.temp = null;      // in quicksort it lasts for the whole call
+  if (step) {
+    if (a.t !== 'tick') return { reject: hint(prev) };
+    if (brute) bubbleTick(s, step); else quickTick(s, step);
+    return { state: s, fx: { tick: step } };
+  }
+  const r = brute ? bubble(s, a) : quick(s, a);
+  return r.fx ? { state: s, fx: r.fx } : r;
+}
+
+function bubbleTick(s, step) {
+  if (step === 'i') { s.i = s.i === null ? 0 : s.i + 1; s.j = null; s.ran = ['s.fori']; return; }
+  s.ran = ['s.forj'];
+  if (step === 'j') { s.j = 0; s.seen.loop = true; } else walk(s);
+}
+// j steps on. At the end of a walk the biggest block is in place.
+function walk(s) {
+  s.did = null;
+  s.j++;
+  if (s.j !== N - 1 - s.i) return;
+  s.final.push(s.j);
+  if (s.i === N - 2) { s.solved = true; s.final.push(0); }
 }
 
 // a.t: 'swap' the two blocks, or 'leave' them and walk on
@@ -61,16 +88,10 @@ function bubble(s, a) {
   const x = at(s, s.j), y = at(s, s.j + 1), wrong = (x > y) !== (a.t === 'swap');
   const fx = { [a.t]: [s.j, s.j + 1] };
   s.checks++;
-  if (a.t === 'swap') { swap(s, s.j, s.j + 1); s.swapped = true; }
-  if (wrong) { s.warn = { t: a.t, x, y }; return { fx }; }
-  s.j++;
-  if (s.j === N - 1 - s.i) {          // the end of a walk: the biggest is in place
-    s.final.push(s.j);
-    s.i++;
-    s.j = 0;
-    fx.pass = true;
-    if (s.i === N - 1) { s.solved = true; s.final.push(0); }
-  }
+  if (a.t === 'swap') { swap(s, s.j, s.j + 1); s.swapped = true; s.did = 'swap'; }
+  s.ran = ['s.if', ...(a.t === 'swap' ? ['s.swap'] : s.swapped ? [] : ['s.stay'])];
+  if (wrong) s.warn = { t: a.t, x, y };
+  else if (a.t === 'leave') { walk(s); s.ran.push('s.forj'); }
   return { fx };
 }
 
@@ -80,11 +101,21 @@ function bubble(s, a) {
 function pick(s, k) {
   if (!(k >= s.lo && k <= s.hi)) return false;
   s.pick = k;
+  s.ran = ['q.pick'];
   return s.seen.pick = true;
 }
 function flip(s) {
   swap(s, s.pick, s.hi);
   s.flipped = s.seen.flip = true;
+  s.ran = ['q.toend'];
+}
+
+function quickTick(s, step) {
+  if (step === 'split') { s.i = s.lo; s.seen.split = true; s.ran = ['q.i']; }
+  else if (step === 'j') { s.j = s.lo; s.seen.loop = true; s.ran = ['q.for']; }
+  else if (step === 'inc') { s.i++; s.did = 'inc'; s.seen.inc = true; s.ran = ['q.inc']; }
+  else if (step === 'step') { s.j++; s.did = null; s.ran = ['q.for']; }
+  else descend(s);
 }
 
 function quick(s, a) {
@@ -98,6 +129,7 @@ function quick(s, a) {
     if (!s.flipped) return { reject: setup(s) };
     s.pivot = s.seen.pivot = true;
     s.pivotNum = at(s, s.hi);
+    s.ran = ['q.pivot'];
     return { fx: { pivot: true } };
   }
   if (a.t === 'pick') return s.pick === null && pick(s, a.at) ? { fx: { pick: true } } : { reject: null };
@@ -115,7 +147,8 @@ function quick(s, a) {
     s.seen.place = true;
     s.final.push(s.i);
     s.todo.push([s.i + 1, s.hi, 'right'], [s.lo, s.i - 1, 'left']);
-    descend(s, fx);
+    s.placed = true;
+    s.ran = ['q.place'];
     return { fx };
   }
   if (a.t !== 'swap' && a.t !== 'leave') return { reject: null };
@@ -123,21 +156,22 @@ function quick(s, a) {
   const x = at(s, s.j), wrong = (x < p) !== (a.t === 'swap');
   const fx = { [a.t]: [s.i, s.j] };
   s.checks++;
-  if (a.t === 'swap') { swap(s, s.i, s.j); s.swapped = true; }
-  if (wrong) { s.warn = { t: a.t, x, y: p }; return { fx }; }
-  if (a.t === 'swap') s.i++;
-  s.j++;
+  if (a.t === 'swap') { swap(s, s.i, s.j); s.swapped = true; s.did = 'swap'; }
+  s.ran = a.t === 'swap' ? ['q.if', 'q.swap'] : s.swapped ? ['q.if'] : ['q.stay'];      // until a swap there is no "if" yet
+  if (wrong) s.warn = { t: a.t, x, y: p };
+  else if (a.t === 'leave') { s.j++; s.ran.push('q.for'); }
   return { fx };
 }
 
 // Go to the next part that still needs sorting, the way the two calls would.
-function descend(s, fx) {
+function descend(s) {
+  s.ran = [];
   while (s.todo.length) {
     const [lo, hi, side] = s.todo.pop();
     s.seen[side] = true;
+    s.ran = [`q.${side}`];
     if (lo < hi) {
-      Object.assign(s, { lo, hi, i: lo, j: lo, pivot: false, pivotNum: null, pick: null, flipped: false });
-      fx.call = side;
+      Object.assign(s, { lo, hi, side, i: null, j: null, pivot: false, pivotNum: null, pick: null, flipped: false, placed: false });
       return;
     }
     s.seen.base = true;               // one block or none: already sorted
@@ -150,26 +184,14 @@ function descend(s, fx) {
 
 const stay = { k: 's.stay', op: 'say', text: 'leave them' };
 
-function bubbleCode(s, after) {
-  if (!s.checks) return [];
-  const wrong = s.warn?.t === 'swap';
-  const test = j => {
-    const next = typeof j === 'number' ? j + 1 : ['+', j, 1];
-    return [{
-      k: 's.test', op: 'if',
-      branches: [{ k: 's.if', cond: [wrong ? '<' : '>', ['at', j], ['at', next]],
-        body: [s.swapped ? { k: 's.swap', op: 'swap', a: j, b: next } : stay] }],
-    }];
-  };
-  const last = ['-', ['len'], 1];
-  // The view asks for the outer loop once the penguin really walks back.
-  const outer = s.i > 1 || (s.i === 1 && (s.j > 0 || s.warn || after));
-  if (outer) {
-    return [{ k: 's.fori', op: 'for', v: 'i', from: 0, body: [
-      { k: 's.forj2', op: 'for', v: 'j', from: 0, to: ['-', last, 'i'], body: test('j') }] }];
-  }
-  if (s.checks === 1) return test(0);
-  return [{ k: 's.forj', op: 'for', v: 'j', from: 0, to: last, body: test('j') }];
+function bubbleCode(s) {
+  if (s.i === null) return [];
+  const last = ['-', ['len'], 1], next = ['+', 'j', 1];
+  const test = { k: 's.test', op: 'if',
+    branches: [{ k: 's.if', cond: [s.warn?.t === 'swap' ? '<' : '>', ['at', 'j'], ['at', next]],
+      body: [s.swapped ? { k: 's.swap', op: 'swap', a: 'j', b: next } : stay] }] };
+  return [{ k: 's.fori', op: 'for', v: 'i', from: 0, body: !s.seen.loop ? [] : [
+    { k: 's.forj', op: 'for', v: 'j', from: 0, to: ['-', last, 'i'], body: s.checks ? [test] : [] }] }];
 }
 
 function quickCode(s) {
@@ -177,18 +199,16 @@ function quickCode(s) {
   if (seen.base) tree.push({ k: 'q.base', op: 'if', branches: [{ k: 'q.small', cond: ['>=', 'start', 'end'], body: [{ k: 'q.done', op: 'done' }] }] });
   if (seen.pick) tree.push({ k: 'q.pick', op: 'decl', name: 'pick', e: ['rand', 'start', 'end'] });
   if (seen.flip) tree.push({ k: 'q.toend', op: 'swap', a: 'pick', b: 'end' });
-  if (seen.pivot) {
-    tree.push({ k: 'q.pivot', op: 'decl', name: 'pivot', e: ['at', 'end'] },
-      { k: 'q.i', op: 'decl', name: 'split', mut: true, e: 'start' });
-  }
-  if (s.checks) {
+  if (seen.pivot) tree.push({ k: 'q.pivot', op: 'decl', name: 'pivot', e: ['at', 'end'] });
+  if (seen.split) tree.push({ k: 'q.i', op: 'decl', name: 'split', mut: true, e: 'start' });
+  if (seen.loop) {
     // Lucky pivots can sort the row without a single swap; the finished code has it anyway.
-    const body = j => [s.swapped || s.solved
-      ? { k: 'q.test', op: 'if', branches: [{ k: 'q.if', cond: [s.warn?.t === 'swap' ? '>' : '<', ['at', j], 'pivot'],
-          body: [{ k: 'q.swap', op: 'swap', a: 'split', b: j, again: true }, { k: 'q.inc', op: 'inc', name: 'split' }] }] }
-      : { k: 'q.stay', op: 'say', text: `numbers[${j}] stays where it is` }];
-    if (s.checks === 1) tree.push(...body('start'));
-    else tree.push({ k: 'q.for', op: 'for', v: 'j', from: 'start', to: 'end', body: body('j') });
+    const all = s.solved;
+    const body = !s.checks ? [] : [s.swapped || all
+      ? { k: 'q.test', op: 'if', branches: [{ k: 'q.if', cond: [s.warn?.t === 'swap' ? '>' : '<', ['at', 'j'], 'pivot'],
+          body: [{ k: 'q.swap', op: 'swap', a: 'split', b: 'j', again: true }, ...(seen.inc || all ? [{ k: 'q.inc', op: 'inc', name: 'split' }] : [])] }] }
+      : { k: 'q.stay', op: 'say', text: 'numbers[j] stays where it is' }];
+    tree.push({ k: 'q.for', op: 'for', v: 'j', from: 'start', to: 'end', body });
   }
   if (seen.place) tree.push({ k: 'q.place', op: 'swap', a: 'split', b: 'end', again: true });
   if (seen.left) tree.push({ k: 'q.left', op: 'call', fn: quickFn, args: ['start', ['-', 'split', 1]] });
@@ -196,21 +216,19 @@ function quickCode(s) {
   return tree;
 }
 
-export function code(s, beat = {}) {
-  const t = s.last?.t, brute = s.mode === 'brute';
-  const run = brute
-    ? { swap: ['s.if', 's.swap'], leave: ['s.if', 's.stay'] }[t]
-    : { pick: ['q.pick'], flip: ['q.toend'], pivot: ['q.pivot', 'q.i'], swap: ['q.if', 'q.swap', 'q.inc'], leave: ['q.if', 'q.stay'], place: ['q.place'] }[t];
-  return markRun(brute ? bubbleCode(s, beat.after) : quickCode(s), new Set(run));
-}
+export const code = s => (s.mode === 'brute' ? bubbleCode(s) : quickCode(s));
+
+// Live values, written behind the loops.
+export const notes = s => (s.mode === 'brute' ? { 's.fori': `i = ${s.i}`, 's.forj': `j = ${s.j ?? '–'}` }
+  : { 'q.for': `j = ${s.j ?? '–'}`, 'q.i': `split = ${s.i ?? '–'}` });
 
 // ---- words ----------------------------------------------------------------
 
-// The three steps before the comparing starts, one tap each.
+// The steps before the comparing starts, one tap each.
 function setup(s) {
   if (s.pick === null) {
-    return s.seen.place
-      ? `Same again for the ${s.last?.t === 'place' && s.seen.right ? 'right' : 'left'} part. Tap the crate to pick a random block.`
+    return s.side
+      ? `Same again for this ${s.side} part. Tap the crate to pick a random block.`
       : 'Sort the row, small to big. Tap the crate to pick a random block.';
   }
   if (!s.flipped) {
@@ -224,32 +242,45 @@ function setup(s) {
 
 export function hint(s) {
   if (s.solved) return '';
-  const w = s.warn;
+  const w = s.warn, step = due(s);
   if (s.mode === 'brute') {
     if (w) {
       return w.t === 'swap'
         ? `${w.x} and ${w.y} were in order. Now the bigger one comes first. Undo that swap.`
         : `${w.x} is bigger than ${w.y}, but you left it in front. Undo and swap them.`;
     }
+    if (step === 'i') {
+      return s.i === null ? 'Sort the row, small to big. Tap the j-penguin to start the first walk: i = 0.'
+        : `${at(s, s.j)} is in its final place. Tap the j-penguin to end this walk: i = ${s.i + 1}.`;
+    }
+    if (step === 'j') return `${s.i ? 'The next walk starts at the front again' : 'Each walk starts at the front'}. Tap the j-penguin: j = 0.`;
+    if (step === 'step') return `Swapped. Tap the j-penguin to step on: j = ${s.j + 1}.`;
     const x = at(s, s.j), y = at(s, s.j + 1);
-    const todo = x > y
+    return x > y
       ? `${x} is bigger than ${y}. Tap the ${x} to swap them.`
       : `${x} and ${y} are in order. Tap the j-penguin to walk on.`;
-    return s.checks === 0
-      ? `Sort the row, small to big. ${todo}`
-      : todo;
   }
   if (w) {
     return w.t === 'swap'
       ? `${w.x} is bigger than ${w.y}, so it does not belong with the smaller blocks. Undo that swap.`
       : `${w.x} is smaller than ${w.y}, but it was left among the bigger blocks. Undo and swap it.`;
   }
+  if (step === 'call') {
+    const part = s.todo.findLast(([lo, hi]) => lo < hi);
+    return part
+      ? `${s.pivotNum} is in its final place. Tap the crate to sort the ${part[2]} part the same way.`
+      : `${s.pivotNum} is in its final place, and single blocks are already sorted. Tap the crate to finish.`;
+  }
   if (!s.pivot) return setup(s);
+  if (step === 'split') return `The first smaller block will go to the front. Tap the split-penguin: split = ${s.lo}.`;
+  if (step === 'j') return `Now look at the blocks one by one. Tap the j-penguin: j = ${s.lo}.`;
+  if (step === 'inc') return `${at(s, s.i)} is on the smaller side now. Tap the split-penguin to step on: split = ${s.i + 1}.`;
+  if (step === 'step') return `Tap the j-penguin to step on: j = ${s.j + 1}.`;
   const p = at(s, s.hi);
   if (s.j === s.hi) return `All compared. Tap the ${p} block to put it between the smaller and the bigger ones.`;
   const x = at(s, s.j);
   return x < p
-    ? `${x} is smaller than the pivot ${p}. Tap the ${x} to send it to the split-penguin.`
+    ? `${x} is smaller than the pivot ${p}. Tap the ${x} ${s.i === s.j ? 'to swap it with itself: it is already in the right place' : `to swap it with the ${at(s, s.i)}`}.`
     : `${x} is not smaller than the pivot ${p}. Tap the j-penguin to walk on.`;
 }
 
@@ -268,8 +299,7 @@ export function explain(s) {
   const wrong = s.warn?.t === 'swap';
   return {
     's.fori': 'Outer loop: each walk puts the next biggest block in place.',
-    's.forj': 'Loop: the j-penguin walks along the row.',
-    's.forj2': 'Inner loop: one walk, skipping blocks already in place.',
+    's.forj': 'Inner loop: one walk, skipping blocks already in place.',
     's.if': wrong ? 'Is this block smaller than the next? Wrong way round: undo it.' : 'Is this block bigger than the next?',
     's.swap': 'Swap them, so the bigger one moves right.',
     's.stay': 'A note: these two stay.',
@@ -291,16 +321,16 @@ export function explain(s) {
 }
 export const words = mode => (mode === 'brute' ? { i: 'How many walks are done.' } : {});
 
-// What every variable holds right now. at: the loop counters the penguins are acting
-// out at this moment, such as { i: 1, j: 4 }. null = no value yet.
+// What every variable holds right now. null = no value yet.
 export const values = s => ({
-  numbers: s.order.map(k => NUMS[k]), i: s.i, temp: s.temp,
-  ...(s.mode === 'brute' ? { j: s.j } : { j: s.pivot ? Math.min(s.j, s.hi) : null, split: s.pivot ? s.i : null, start: s.lo, end: s.hi, pick: s.pick, pivot: s.pivotNum }),
+  numbers: s.order.map(k => NUMS[k]), i: s.i, j: s.j, temp: s.temp,
+  ...(s.mode === 'brute' ? {} : { split: s.i, start: s.lo, end: s.hi, pick: s.pick, pivot: s.pivotNum }),
 });
 
 // The right next move in the smart approach. Played to the end it gives the full code
 // that a player can then try to write from memory.
-export const next = s => (s.mode === 'brute' ? { t: at(s, s.j) > at(s, s.j + 1) ? 'swap' : 'leave' }
+export const next = s => (due(s) ? { t: 'tick' }
+  : s.mode === 'brute' ? { t: at(s, s.j) > at(s, s.j + 1) ? 'swap' : 'leave' }
   : s.pick === null ? { t: 'pick', at: Math.floor((s.lo + s.hi) / 2) }       // in the room this is random
   : !s.flipped ? { t: 'flip' }
   : !s.pivot ? { t: 'pivot' }
