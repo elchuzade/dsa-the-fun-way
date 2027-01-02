@@ -72,6 +72,26 @@ _m.bisect_left, _m.bisect_right, _m.bisect = bisect_left, bisect_right, bisect_r
 sys.modules['bisect'] = _m
 sys.modules['typing'] = _Typing()
 
+# The code picks a random pivot. Here "import random" is not needed.
+class _Random(_Module):
+    _s = 20270102
+    def random(self):
+        _Random._s = (_Random._s * 48271) % 2147483647
+        return _Random._s / 2147483647
+    def randrange(self, a, b=None):
+        if b is None: a, b = 0, a
+        if b <= a: raise ValueError('empty range for randrange()')
+        return a + int(self.random() * (b - a))
+    def randint(self, a, b): return self.randrange(a, b + 1)
+    def choice(self, xs): return xs[self.randrange(len(xs))]
+    def shuffle(self, xs):
+        for i in range(len(xs) - 1, 0, -1):
+            k = self.randint(0, i)
+            xs[i], xs[k] = xs[k], xs[i]
+    def seed(self, *a): pass
+_random = _Random()
+sys.modules['random'] = _random
+
 # A list that counts how often its numbers are looked at.
 class _Row:
     def __init__(self, a): self.a, self.n = a, 0
@@ -106,7 +126,7 @@ def _line(e):
 _g = {}
 def _start(code, name):
     global _g, _f
-    _g = {'__name__': 'solution'}
+    _g = {'__name__': 'solution', 'random': _random}
     try:
         exec(code, _g)
         _f = _g[name]
@@ -155,7 +175,7 @@ async function python() {
 }
 
 self.onmessage = async ({ data }) => {
-  const { code, model, modelName, name, params, shape, strict, inputs, big, lang, quick } = data;
+  const { code, model, modelName, name, params, shape, strict, inputs, big, trap, lang, quick } = data;
   let build = javascript;
   if (lang === 'python') {
     try { build = await python(); } catch (e) { postMessage({ type: 'end', broken: String(e) }); return; }
@@ -187,13 +207,21 @@ self.onmessage = async ({ data }) => {
   }
   if (first) { postMessage({ type: 'end', ...first, passed }); return; }
 
-  // How often are the numbers looked at in a long row?
+  // How often are the numbers looked at in a long row? trap is a second one that a weak
+  // solution is slow on.
   postMessage({ type: 'at', i: -1, passed });
-  const usual = right(big, true).reads;
-  try { postMessage({ type: 'end', ok: true, passed, reads: fn(big, true).reads, usual }); } catch (e) {
-    // Python here allows about 150 calls inside each other, far fewer than usual.
-    if (/^RecursionError/.test(e.text ?? '')) { postMessage({ type: 'end', ok: true, passed, reads: usual, usual }); return; }
-    // The counting row is not quite a Python list, so trust it only when a real list fails too.
-    try { fn(big); postMessage({ type: 'end', ok: true, passed, reads: usual, usual }); } catch { postMessage({ type: 'end', i: -1, passed, ...fault(e) }); }
+  let end = null;
+  for (const [args, what] of [[big], ...(trap ? [[trap.row, trap.what]] : [])]) {
+    const usual = right(args, true).reads;
+    let reads;
+    try { reads = fn(args, true).reads; } catch (e) {
+      // Python here allows about 150 calls inside each other, far fewer than usual.
+      if (/^RecursionError/.test(e.text ?? '')) reads = what ? Infinity : usual;
+      // The counting row is not quite a Python list, so trust it only when a real list fails too.
+      else try { fn(args); reads = usual; } catch { postMessage({ type: 'end', i: -1, passed, ...fault(e) }); return; }
+    }
+    end = { type: 'end', ok: true, passed, reads, usual, what };
+    if (reads > usual * 4) break;
   }
+  postMessage(end);
 };

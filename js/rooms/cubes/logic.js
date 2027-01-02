@@ -19,8 +19,8 @@ const quickFn = ['quick', 'sort'];
 export const modes = [
   { id: 'brute', title: 'Brute force', blurb: 'Bubble sort: compare neighbours, swap, and walk the row again and again.',
     time: 'O(n²)', space: 'O(1)', lines: 4, braces: 3, room: 250 },
-  { id: 'quick', title: 'Quicksort', blurb: 'Pick a pivot and split the row into smaller and bigger. Then split the halves.',
-    time: 'O(n log n)', space: 'O(log n)', lines: 11, braces: 3, room: 320,
+  { id: 'quick', title: 'Quicksort', blurb: 'Pick a random pivot and split the row into smaller and bigger. Then split the halves.',
+    time: 'O(n log n)', space: 'O(log n)', lines: 13, braces: 3, room: 320,
     meta: { fn: quickFn, shape: 'range', inputs: { numbers: NUMS, start: 0, end: N - 1 } } },
 ];
 
@@ -33,7 +33,7 @@ export function initial(mode) {
     i: 0, j: 0,
     final: [],                        // places that already hold the right block
     // quicksort only
-    lo: 0, hi: N - 1, pivot: false, pivotNum: null, todo: [],
+    lo: 0, hi: N - 1, pivot: false, pivotNum: null, pick: null, todo: [],
     seen: { pivot: false, place: false, left: false, right: false, base: false },
   };
 }
@@ -48,7 +48,7 @@ export function apply(prev, a) {
   if (prev.solved) return { reject: null };
   if (prev.warn) return { reject: 'That last move went wrong. Tap Undo to take it back.' };
   const s = structuredClone(prev);
-  s.temp = null;
+  if (s.mode === 'brute') s.temp = null;      // in quicksort it lasts for the whole call
   const r = s.mode === 'brute' ? bubble(s, a) : quick(s, a);
   if (!r.fx) return r;
   s.last = a;
@@ -74,15 +74,20 @@ function bubble(s, a) {
   return { fx };
 }
 
-// a.t: 'pivot' take the last block's number, 'swap' / 'leave' the block under j,
+// a.t: 'pivot' move the randomly picked block a.at to the end and take its number,
+//      'swap' / 'leave' the block under j,
 //      'place' put the pivot between the smaller and the bigger blocks
 function quick(s, a) {
   const checked = s.j === s.hi;
   if (a.t === 'pivot') {
     if (s.pivot) return { reject: null };
+    const pick = a.at ?? s.hi;        // games saved before the pivot was random have no a.at
+    if (!(pick >= s.lo && pick <= s.hi)) return { reject: null };
+    s.pick = pick;
     s.pivot = s.seen.pivot = true;
-    s.pivotNum = at(s, s.hi);
-    return { fx: { pivot: true } };
+    s.pivotNum = at(s, pick);
+    swap(s, pick, s.hi);
+    return { fx: { pivot: true, moved: pick !== s.hi } };
   }
   if (!s.pivot) return { reject: 'There is nothing to compare with yet. Tap the crate to pick a pivot.' };
   const p = at(s, s.hi);
@@ -114,7 +119,7 @@ function descend(s, fx) {
     const [lo, hi, side] = s.todo.pop();
     s.seen[side] = true;
     if (lo < hi) {
-      Object.assign(s, { lo, hi, i: lo, j: lo, pivot: false, pivotNum: null });
+      Object.assign(s, { lo, hi, i: lo, j: lo, pivot: false, pivotNum: null, pick: null });
       fx.call = side;
       return;
     }
@@ -154,18 +159,21 @@ function quickCode(s) {
   const tree = [], { seen } = s;
   if (seen.base) tree.push({ k: 'q.base', op: 'if', branches: [{ k: 'q.small', cond: ['>=', 'start', 'end'], body: [{ k: 'q.done', op: 'done' }] }] });
   if (seen.pivot) {
-    tree.push({ k: 'q.pivot', op: 'decl', name: 'pivot', e: ['at', 'end'] },
+    tree.push({ k: 'q.pick', op: 'decl', name: 'pick', e: ['rand', 'start', 'end'] },
+      { k: 'q.toend', op: 'swap', a: 'pick', b: 'end' },
+      { k: 'q.pivot', op: 'decl', name: 'pivot', e: ['at', 'end'] },
       { k: 'q.i', op: 'decl', name: 'split', mut: true, e: 'start' });
   }
   if (s.checks) {
-    const body = j => [s.swapped
+    // Lucky pivots can sort the row without a single swap; the finished code has it anyway.
+    const body = j => [s.swapped || s.solved
       ? { k: 'q.test', op: 'if', branches: [{ k: 'q.if', cond: [s.warn?.t === 'swap' ? '>' : '<', ['at', j], 'pivot'],
-          body: [{ k: 'q.swap', op: 'swap', a: 'split', b: j }, { k: 'q.inc', op: 'inc', name: 'split' }] }] }
+          body: [{ k: 'q.swap', op: 'swap', a: 'split', b: j, again: true }, { k: 'q.inc', op: 'inc', name: 'split' }] }] }
       : { k: 'q.stay', op: 'say', text: `numbers[${j}] stays where it is` }];
     if (s.checks === 1) tree.push(...body('start'));
     else tree.push({ k: 'q.for', op: 'for', v: 'j', from: 'start', to: 'end', body: body('j') });
   }
-  if (seen.place) tree.push({ k: 'q.place', op: 'swap', a: 'split', b: 'end' });
+  if (seen.place) tree.push({ k: 'q.place', op: 'swap', a: 'split', b: 'end', again: true });
   if (seen.left) tree.push({ k: 'q.left', op: 'call', fn: quickFn, args: ['start', ['-', 'split', 1]] });
   if (seen.right) tree.push({ k: 'q.right', op: 'call', fn: quickFn, args: [['+', 'split', 1], 'end'] });
   return tree;
@@ -175,7 +183,7 @@ export function code(s, beat = {}) {
   const t = s.last?.t, brute = s.mode === 'brute';
   const run = brute
     ? { swap: ['s.if', 's.swap'], leave: ['s.if', 's.stay'] }[t]
-    : { pivot: ['q.pivot', 'q.i'], swap: ['q.if', 'q.swap', 'q.inc'], leave: ['q.if', 'q.stay'], place: ['q.place'] }[t];
+    : { pivot: ['q.pick', 'q.toend', 'q.pivot', 'q.i'], swap: ['q.if', 'q.swap', 'q.inc'], leave: ['q.if', 'q.stay'], place: ['q.place'] }[t];
   return markRun(brute ? bubbleCode(s, beat.after) : quickCode(s), new Set(run));
 }
 
@@ -205,12 +213,15 @@ export function hint(s) {
   }
   if (!s.pivot) {
     return s.seen.place
-      ? `Same again for the ${s.last?.t === 'place' && s.seen.right ? 'right' : 'left'} part. Tap the crate to pick its pivot.`
-      : 'Sort the row, small to big. Tap the crate to pick the last block as the pivot.';
+      ? `Same again for the ${s.last?.t === 'place' && s.seen.right ? 'right' : 'left'} part. Tap the crate to pick a random pivot.`
+      : 'Sort the row, small to big. Tap the crate to pick a random pivot.';
   }
   const p = at(s, s.hi);
   if (s.j === s.hi) return `All compared. Tap the ${p} block to put it between the smaller and the bigger ones.`;
   const x = at(s, s.j);
+  if (s.last?.t === 'pivot') {
+    return `Random pivot: ${p}, now at the end. ${x < p ? `${x} is smaller: tap it to send it to the split-penguin.` : `${x} is not smaller: tap the j-penguin to walk on.`}`;
+  }
   return x < p
     ? `${x} is smaller than the pivot ${p}. Tap the ${x} to send it to the split-penguin.`
     : `${x} is not smaller than the pivot ${p}. Tap the j-penguin to walk on.`;
@@ -223,7 +234,7 @@ export function summary(s) {
       ? [`Bubble sort: ${s.checks} checks.`,
         'Each walk only carries one block to its place, so every extra block adds another whole walk.']
       : [`Quicksort: ${s.checks} checks.`,
-        'Each pivot lands in its final place and splits the rest, so the parts shrink fast. With unlucky pivots it can still slow down to O(n²).'],
+        'Each pivot lands in its final place and splits the rest, so the parts shrink fast. Picking it at random makes a slow O(n²) run very unlikely.'],
   };
 }
 
@@ -238,7 +249,9 @@ export function explain(s) {
     's.stay': 'A note: these two stay.',
     'q.small': 'One block or none? Already sorted.',
     'q.done': 'Stop here.',
-    'q.pivot': 'Pick the last block as the pivot.',
+    'q.pick': 'Pick a random position for the pivot.',
+    'q.toend': 'Move that block to the end, out of the way.',
+    'q.pivot': 'Its number is the pivot.',
     'q.i': 'The first smaller block will go here.',
     'q.for': 'Loop: the j-penguin visits every block before the pivot.',
     'q.if': wrong ? 'Is this block bigger than the pivot? Wrong way round: undo it.' : 'Is this block smaller than the pivot?',
@@ -256,19 +269,20 @@ export const words = mode => (mode === 'brute' ? { i: 'How many walks are done.'
 // out at this moment, such as { i: 1, j: 4 }. null = no value yet.
 export const values = s => ({
   numbers: s.order.map(k => NUMS[k]), i: s.i, temp: s.temp,
-  ...(s.mode === 'brute' ? { j: s.j } : { j: Math.min(s.j, s.hi), split: s.i, start: s.lo, end: s.hi, pivot: s.pivotNum }),
+  ...(s.mode === 'brute' ? { j: s.j } : { j: Math.min(s.j, s.hi), split: s.i, start: s.lo, end: s.hi, pick: s.pick, pivot: s.pivotNum }),
 });
 
 // The right next move in the smart approach. Played to the end it gives the full code
 // that a player can then try to write from memory.
 export const next = s => (s.mode === 'brute' ? { t: at(s, s.j) > at(s, s.j + 1) ? 'swap' : 'leave' }
-  : !s.pivot ? { t: 'pivot' }
+  : !s.pivot ? { t: 'pivot', at: Math.floor((s.lo + s.hi) / 2) }       // in the room the pick is random
   : s.j === s.hi ? { t: 'place' }
   : { t: at(s, s.j) < at(s, s.hi) ? 'swap' : 'leave' });
 
 // Rows for testing a typed solution: [what it tests, ...arguments]. They are the follow-up
 // questions of an interviewer, so that a solution which only works on this room's row is caught.
-// random: makes more rows. big: a long row, to see how the work grows.
+// random: makes more rows. big: a long row, to see how the work grows. trap: a long row that is
+// slow for a poor choice of pivot, such as always the last number.
 export const tests = {
   cases: [
     ["this room's row", NUMS, 0, N - 1],
@@ -287,4 +301,5 @@ export const tests = {
   ],
   random: rand => { const list = row(rand, { from: -9, to: 12 }); return [list, 0, list.length - 1]; },
   big: [Array.from({ length: 100 }, (_, k) => (k * 77) % 211), 0, 99],
+  trap: { what: 'an already sorted row', way: 'A random pivot', row: [Array.from({ length: 100 }, (_, k) => k * 2), 0, 99] },
 };

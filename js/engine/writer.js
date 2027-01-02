@@ -118,7 +118,7 @@ export function createWriter(root, { sfx }) {
     const { runs } = job;
     if (objection) return {
       sort: 'It uses the built-in sort. The question rules that out.',
-      slow: `The answers are right, but it is slow: in a row of ${runs.big[0].length} blocks it looks at a number ${r.reads.toLocaleString('en')} times. The ${runs.usual} way needs ${r.usual.toLocaleString('en')}.`,
+      slow: `The answers are right, but it is slow: in ${r.what ?? 'a row'} of ${runs.big[0].length} blocks it looks at a number ${Number.isFinite(r.reads) ? r.reads.toLocaleString('en') : 'far too many'} times. ${r.what ? runs.trap.way : `The ${runs.usual} way`} needs ${r.usual.toLocaleString('en')}.`,
       memory: `The answers are right, but it keeps an extra list. The ${runs.usual} way needs no extra memory.`,
     }[objection];
     const fault = `${/^(Key|Assertion)Error|^\w+$/.test(r.error ?? '') ? r.error : r.error?.replace(/^\w+: /, '').replace(/^Maximum call stack.*/, 'the function calls itself too many times')}${r.line === null || r.line === undefined ? '' : ` (line ${r.line + 1})`}`;

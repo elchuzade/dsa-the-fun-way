@@ -6,7 +6,7 @@
 // "else if" / "if" after a return.
 
 // The variables a player may rename. Parameters are given, so those are fixed.
-const LOCALS = ['left', 'right', 'total', 'partner', 'seen', 'current', 'pivot', 'split', 'answer', 'stack', 'temp', 'found', 'i', 'j'];
+const LOCALS = ['left', 'right', 'total', 'partner', 'seen', 'current', 'pick', 'pivot', 'split', 'answer', 'stack', 'temp', 'found', 'i', 'j'];
 const WORDS = new Set('if elif else for while in of return break let const var val mut int new and or not func def fn range len true false nil null None True False'.split(' '));
 
 const NO_SEMI = ['python', 'javascript', 'typescript', 'go', 'kotlin', 'swift'];   // ; at the end is optional
@@ -173,13 +173,15 @@ function tidy(t, L) {
 
 const DECL = /^((let|const|var|val|int|mut|auto) )*\w+ (= |:= |: )|^(Map|Deque|Stack|vector|unordered_map) </;
 
-// Neighbouring "x = ..." lines may come in any order.
+// Neighbouring "x = ..." lines may come in any order, unless one uses what another makes.
 function order(steps) {
   const plain = s => DECL.test(s.t.join(' '));
+  const makes = s => s.t[s.t.findIndex(w => w === '=' || w === ':=') - 1];
+  const free = run => run.every(a => !run.some(b => b !== a && b.t.includes(makes(a))));
   for (let i = 0; i < steps.length;) {
     let j = i;
     while (j < steps.length && plain(steps[j]) && steps[j].level === steps[i].level) j++;
-    if (j - i > 1) steps.splice(i, j - i, ...steps.slice(i, j).sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)));
+    if (j - i > 1 && free(steps.slice(i, j))) steps.splice(i, j - i, ...steps.slice(i, j).sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)));
     i = Math.max(j, i + 1);
   }
   return steps;

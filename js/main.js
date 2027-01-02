@@ -389,7 +389,7 @@ function showWrite(room, mode) {
     runs: canRun(L) && {
       lang: L.id, ts: L.id === 'typescript', tail: needsFallback(meta, L) ? L.fallback : '', strict: L.id === 'typescript', space: mode.space, usual: mode.title.toLowerCase(),
       model: render(room.code(state, {}), langById('javascript'), meta).map(l => l.t).join('\n'),
-      modelName: langById('javascript').fnName(meta.fn), name: L.fnName(meta.fn), params: Object.keys(meta.inputs), shape: meta.shape ?? 'pair', big: room.tests.big, ...rowsOf(room.tests),
+      modelName: langById('javascript').fnName(meta.fn), name: L.fnName(meta.fn), params: Object.keys(meta.inputs), shape: meta.shape ?? 'pair', big: room.tests.big, trap: room.tests.trap, ...rowsOf(room.tests),
     },
     draft: draft.text,
     get hints() { return draft.hints; },

@@ -129,7 +129,7 @@ export async function mount(host, api, mode) {
     } });
     stage.grab({ centre: crate.middle, radius: 48, onTap: () => {
       if (s.solved || busy()) return;
-      if (!s.pivot) api.act({ t: 'pivot' });
+      if (!s.pivot) api.act({ t: 'pivot', at: s.lo + Math.floor(Math.random() * (s.hi - s.lo + 1)) });
       else api.say(`The pivot is ${at(s, s.hi)}. Smaller blocks go to the split-penguin, bigger ones stay.`);
     } });
   }
@@ -150,8 +150,10 @@ export async function mount(host, api, mode) {
       paint();
 
       if (!fx.swap && !fx.leave && !fx.place) {                                  // opened, undone, or a pivot was picked
-        stand(!first);
-        beat(fx.pivot ? ['q.pivot', 'q.i'] : undefined, true);
+        // The picked block slides to the end; the penguins hop while the one below them moves.
+        if (fx.moved) { moved = performance.now(); birds.forEach(p => p.hopTo(p.object.position.clone().setY(BLOCK), { ms: 400, hop: .6 })); then = () => stand(true); }
+        else stand(!first);
+        beat(fx.pivot ? ['q.pick', 'q.toend', 'q.pivot', 'q.i'] : undefined, true);
         finish(first);
         return;
       }

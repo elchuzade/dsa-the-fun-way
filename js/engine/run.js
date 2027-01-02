@@ -79,7 +79,8 @@ export function rowsOf({ cases, random }, count = 40) {
 // ---- the worker ----------------------------------------------------------
 
 // job: { lang, code, model, modelName, name, params, shape, strict, inputs, big, quick }
-// -> { ok: true, passed, reads, usual } | { i, passed, got, want } | { i, passed, error, line, syntax? }
+// trap: optional { what, way, row }, a second long row, and the way that is quick on it
+// -> { ok: true, passed, reads, usual, what } | { i, passed, got, want } | { i, passed, error, line, syntax? }
 //    | { i, passed, endless: true } | null when it could not be run at all
 export function runCode(job, ms = 2500) {
   return new Promise(done => {

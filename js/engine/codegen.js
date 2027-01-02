@@ -6,7 +6,8 @@
 //   { k, op: 'mapset', key, val }               seen[key] = val
 //   { k, op: 'inc' | 'dec', name }              step a pointer
 //   { k, op: 'ret', a, b }                      return the pair of indices
-//   { k, op: 'swap', a, b }                     swap numbers[a] and numbers[b]
+//   { k, op: 'swap', a, b, again? }             swap numbers[a] and numbers[b]; again: not the first
+//                                               swap of the function, so temp already exists
 //   { k, op: 'set', i, e }                      answer[i] = e
 //   { k, op: 'push', e } / { k, op: 'popset', e }   stack: push e / answer[popped] = e
 //   { k, op: 'call', fn, args }                 call the function itself on numbers
@@ -22,6 +23,7 @@
 // Expressions are a number, a variable name, or
 //   ['len']  ['at', index]  ['+', a, b]  ['-', a, b]
 //   ['==' | '<' | '>' | '>=', a, b]  ['has', key]  ['get', key]
+//   ['rand', a, b] (a random whole number from a to b, both included)
 //   ['and', a, b]  ['filled'] (the stack is not empty)  ['top'] (of the stack)
 // The name 'num' means the current element inside an 'enum' loop; it is written as `current`.
 //
@@ -60,11 +62,14 @@ const brace = o => {
 // A C-style counting loop, shared by several languages.
 const cFor = kw => (v, from, to) => `for (${kw} ${v} = ${from}; ${v} < ${to}; ${v}++) {`;
 
+const jsRand = (a, b) => `${a} + Math.floor(Math.random() * (${b} - ${a} + 1))`;
+
 export const LANGS = [
   {
     id: 'python', name: 'Python', comment: '#', close: null, num: 'current', idx: e => e,
     fnName: snake, types: null,
     fn: (n, ps) => `def ${n}(${ps.map(p => p[0]).join(', ')}):`,
+    rand: (a, b) => `random.randint(${a}, ${b})`, randNote: 'Needs "import random" at the top of the file.',
     swap: (a, b) => [`${a}, ${b} = ${b}, ${a}`],
     resNew: '[0] * len(numbers)', stackNew: 'stack = []',
     filled: 'stack', top: 'stack[-1]', and: 'and', push: e => `stack.append(${e})`, pop: e => [`answer[stack.pop()] = ${e}`],
@@ -88,6 +93,7 @@ export const LANGS = [
     id: 'javascript', name: 'JavaScript',
     fnName: camel,
     fn: (n, ps) => `function ${n}(${ps.map(p => p[0]).join(', ')})`,
+    rand: jsRand,
     swap: (a, b) => [`[${a}, ${b}] = [${b}, ${a}];`],
     resNew: 'new Array(numbers.length).fill(0)', stackNew: 'const stack = [];',
     filled: 'stack.length', top: 'stack.at(-1)', push: e => `stack.push(${e});`, pop: e => [`answer[stack.pop()] = ${e};`],
@@ -106,6 +112,7 @@ export const LANGS = [
     id: 'typescript', name: 'TypeScript',
     fnName: camel, types: { arr: 'number[]', marr: 'number[]', int: 'number', idx: 'number', void: 'void' },
     fn: (n, ps, r) => `function ${n}(${ps.map(p => p.join(': ')).join(', ')}): ${r}`,
+    rand: jsRand,
     swap: (a, b) => [`[${a}, ${b}] = [${b}, ${a}];`],
     resNew: 'new Array(numbers.length).fill(0)', stackNew: 'const stack: number[] = [];',
     filled: 'stack.length', top: 'stack.at(-1)!', push: e => `stack.push(${e});`, pop: e => [`answer[stack.pop()!] = ${e};`],
@@ -124,7 +131,8 @@ export const LANGS = [
     id: 'java', name: 'Java', num: 'numbers[i]',
     fnName: camel, types: { arr: 'int[]', marr: 'int[]', int: 'int', idx: 'int', void: 'void' },
     fn: cHead,
-    swap: (a, b) => [`int temp = ${a};`, `${a} = ${b};`, `${b} = temp;`],
+    rand: (a, b) => `${a} + (int) (Math.random() * (${b} - ${a} + 1))`,
+    swap: (a, b, i, j, again) => [`${again ? '' : 'int '}temp = ${a};`, `${a} = ${b};`, `${b} = temp;`],
     resNew: 'new int[numbers.length]', resType: 'int[]', stackNew: 'Deque<Integer> stack = new ArrayDeque<>();',
     filled: '!stack.isEmpty()', top: 'stack.peek()', push: e => `stack.push(${e});`, pop: e => [`answer[stack.pop()] = ${e};`],
     decl: (n, e, mut, type = 'int') => `${type} ${n} = ${e};`,
@@ -142,6 +150,7 @@ export const LANGS = [
     id: 'cpp', name: 'C++', num: 'numbers[i]',
     fnName: camel, types: { arr: 'vector<int>&', marr: 'vector<int>&', int: 'int', idx: 'int', void: 'void' },
     fn: (n, ps, r) => cHead(n, ps, r.replace('&', '')),
+    rand: (a, b) => `${a} + rand() % (${b} - ${a} + 1)`,
     swap: (a, b) => [`swap(${a}, ${b});`],
     resNew: null, resLine: 'vector<int> answer(numbers.size());', stackNew: 'vector<int> stack;',
     filled: '!stack.empty()', top: 'stack.back()', push: e => `stack.push_back(${e});`, pop: e => [`answer[stack.back()] = ${e};`, 'stack.pop_back();'],
@@ -160,6 +169,7 @@ export const LANGS = [
     id: 'csharp', name: 'C#', num: 'numbers[i]',
     fnName: pascal, types: { arr: 'int[]', marr: 'int[]', int: 'int', idx: 'int', void: 'void' },
     fn: cHead,
+    rand: (a, b) => `Random.Shared.Next(${a}, ${b} + 1)`,
     swap: (a, b) => [`(${a}, ${b}) = (${b}, ${a});`],
     resNew: 'new int[numbers.Length]', resType: 'int[]', stackNew: 'var stack = new Stack<int>();',
     filled: 'stack.Count > 0', top: 'stack.Peek()', push: e => `stack.Push(${e});`, pop: e => [`answer[stack.Pop()] = ${e};`],
@@ -179,6 +189,7 @@ export const LANGS = [
     while: x => `for ${x} {`,                                // Go has no while
     fnName: camel, types: { arr: '[]int', marr: '[]int', int: 'int', idx: 'int', void: '' },
     fn: (n, ps, r) => `func ${n}(${ps.map(p => p.join(' ')).join(', ')}) ${r}`.trim(),
+    rand: (a, b) => `${a} + rand.Intn(${b}-${a}+1)`, randNote: 'Needs the "math/rand" import.',
     swap: (a, b) => [`${a}, ${b} = ${b}, ${a}`],
     resNew: 'make([]int, len(numbers))', stackNew: 'stack := []int{}',
     filled: 'len(stack) > 0', top: 'stack[len(stack)-1]', push: e => `stack = append(stack, ${e})`, pop: e => [`answer[stack[len(stack)-1]] = ${e}`, 'stack = stack[:len(stack)-1]'],
@@ -197,6 +208,7 @@ export const LANGS = [
     id: 'rust', name: 'Rust', paren: false,
     fnName: snake, varRes: true, types: { arr: 'Vec<i32>', marr: '&mut Vec<i32>', int: 'i32', idx: 'usize', void: '' },
     fn: (n, ps, r) => `fn ${n}(${ps.map(p => p.join(': ')).join(', ')})${r ? ` -> ${r}` : ''}`,
+    rand: (a, b) => `rand::random_range(${a}..=${b})`, randNote: 'Needs the "rand" crate.',
     swap: (a, b, i, j) => [`numbers.swap(${i}, ${j});`],
     resNew: 'vec![0; numbers.len()]', stackNew: 'let mut stack: Vec<usize> = Vec::new();',
     before: e => `${e}.saturating_sub(1)`,                   // an index cannot go below 0
@@ -217,6 +229,7 @@ export const LANGS = [
     id: 'kotlin', name: 'Kotlin', semi: '',
     fnName: camel, types: { arr: 'IntArray', marr: 'IntArray', int: 'Int', idx: 'Int', void: '' },
     fn: (n, ps, r) => `fun ${n}(${ps.map(p => p.join(': ')).join(', ')})${r ? `: ${r}` : ''}`,
+    rand: (a, b) => `(${a}..${b}).random()`,
     swap: (a, b) => [`${a} = ${b}.also { ${b} = ${a} }`],
     resNew: 'IntArray(numbers.size)', stackNew: 'val stack = ArrayDeque<Int>()',
     filled: 'stack.isNotEmpty()', top: 'stack.last()', push: e => `stack.addLast(${e})`, pop: e => [`answer[stack.removeLast()] = ${e}`],
@@ -235,6 +248,7 @@ export const LANGS = [
     id: 'swift', name: 'Swift', semi: '', paren: false,
     fnName: camel, varRes: true, types: { arr: '[Int]', marr: 'inout [Int]', int: 'Int', idx: 'Int', void: '' },
     fn: (n, ps, r) => `func ${n}(${ps.map(p => '_ ' + p.join(': ')).join(', ')})${r ? ` -> ${r}` : ''}`,
+    rand: (a, b) => `Int.random(in: ${a}...${b})`,
     swap: (a, b, i, j) => [`numbers.swapAt(${i}, ${j})`], callNums: '&numbers',
     resNew: '[Int](repeating: 0, count: numbers.count)', stackNew: 'var stack = [Int]()',
     filled: '!stack.isEmpty', top: 'stack.last!', push: e => `stack.append(${e})`, pop: e => [`answer[stack.removeLast()] = ${e}`],
@@ -263,6 +277,7 @@ export function expr(x, L) {
     case 'has': return L.has(expr(a, L));
     case 'get': return L.get(expr(a, L));
     case 'and': return `${expr(a, L)} ${L.and} ${expr(b, L)}`;
+    case 'rand': return L.rand(expr(a, L), expr(b, L));
     case 'filled': return L.filled;
     case 'top': return L.top;
     default: return `${expr(a, L)} ${op} ${expr(b, L)}`;
@@ -297,7 +312,7 @@ function emit(nodes, depth, L, out) {
         break;
       case 'swap': {
         const i = expr(n.a, L), j = expr(n.b, L);
-        lines(n, L.swap(`numbers[${i}]`, `numbers[${j}]`, i, j));
+        lines(n, L.swap(`numbers[${i}]`, `numbers[${j}]`, i, j, n.again));
         break;
       }
       case 'set': line(n, `answer[${expr(n.i, L)}] = ${expr(n.e, L)}${end}`); break;

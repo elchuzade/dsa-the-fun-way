@@ -20,6 +20,7 @@ const WORDS = {
   current: 'The number on this block.',
   start: 'Where this part begins.',
   end: 'Where this part ends.',
+  pick: 'The random position.',
   pivot: 'The number we compare with.',
   split: 'Position of the split-penguin. Smaller blocks go before it.',
   answer: 'The list of results.',
@@ -50,6 +51,10 @@ function walk(x, L, words, add) {
       walk(a, L, words, quiet);
       return;
     case 'get': add(code, 'The position saved for it.'); walk(a, L, words, quiet); return;
+    case 'rand':
+      add(code, `Any position from ${expr(a, L)} to ${expr(b, L)}, both included.${L.randNote ? ` ${L.randNote}` : ''}`);
+      walk(a, L, words, quiet); walk(b, L, words, quiet);
+      return;
     case 'filled': add(code, 'Is anything on the stack?'); return;
     case 'top': add(code, 'The position on top of the stack.'); return;
     case 'and': walk(a, L, words, add); add(L.and, 'Both sides must be true.'); walk(b, L, words, add); return;
