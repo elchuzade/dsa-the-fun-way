@@ -4,7 +4,7 @@
 import { openStage, V } from '../../engine3d/stage.js';
 import { makeFloe, makeDoor, makePenguin, makeCrate, RING, BLOCK } from '../../engine3d/actors.js';
 import { makeRow } from '../../engine3d/row.js';
-import { NUMS, at } from './logic.js';
+import { NUMS, at, hint } from './logic.js';
 
 const N = NUMS.length;
 
@@ -46,11 +46,16 @@ export async function mount(host, api, mode) {
   // The two blocks the player decides about.
   const pair = () => (quick ? [s.i, s.j] : [s.j, s.j + 1]);
   const checked = () => quick && s.pivot && s.j === s.hi;
-  const swapAct = () => (checked() ? { t: 'place' } : { t: 'swap' });
-  const movable = k => !s.solved && !busy() && !s.warn && (quick
-    ? s.pivot && k === (checked() ? s.hi : s.j)
+  // Before the comparing: pick a random block, swap it to the end, take its number.
+  const setup = () => quick && !s.pivot;
+  const setupAct = () => (s.pick === null ? { t: 'pick', at: s.lo + Math.floor(Math.random() * (s.hi - s.lo + 1)) }
+    : !s.flipped ? { t: 'flip' } : { t: 'pivot' });
+  const swapAct = () => (setup() ? setupAct() : checked() ? { t: 'place' } : { t: 'swap' });
+  const movable = k => !s.solved && !busy() && !s.warn && (setup()
+    ? s.pick !== null && (k === s.hi || (!s.flipped && k === s.pick))
+    : quick ? k === (checked() ? s.hi : s.j)
     : k === s.j || k === s.j + 1);
-  const goal = k => (quick ? s.i : k === s.j ? s.j + 1 : s.j);     // where a dragged block should land
+  const goal = k => (setup() ? (k === s.pick && !s.flipped ? s.hi : s.flipped ? k : s.pick) : quick ? s.i : k === s.j ? s.j + 1 : s.j);     // where a dragged block should land
 
   function paint() {
     const j = s.j, on = !s.solved;
@@ -59,7 +64,11 @@ export async function mount(host, api, mode) {
       if (on && quick && (k < s.lo || k > s.hi) && !look.glow) look.dim = .4;
       if (on && !look.glow) {
         if (quick) {
-          if (s.pivot && k === s.hi) look.ring = RING.amber;
+          if (!s.pivot) {
+            // The picked block, and the place at the end it goes to.
+            if (s.pick !== null && k === (s.flipped ? s.hi : s.pick)) look.ring = RING.amber;
+            else if (s.pick !== null && !s.flipped && k === s.hi) { look.ring = RING.amber; look.dashed = true; }
+          } else if (k === s.hi) look.ring = RING.amber;
           else if (s.pivot && k === j) look.ring = RING.left;
           else if (s.pivot && k === s.i) look.ring = RING.right;
         } else if (k === j || k === j + 1) look.ring = RING.amber;
@@ -68,7 +77,8 @@ export async function mount(host, api, mode) {
       if (drag >= 0 && k === goal(drag) && k !== drag) { look.ring = RING.amber; look.dashed = hover !== k; }
       row.blocks[id].setLook(look);
       const tag = !on ? null : quick
-        ? (k === s.i && k === j ? 'split=j' : k === s.i ? `split=${k}` : k === j ? `j=${k}` : k === s.hi && s.pivot ? 'end' : null)
+        ? (!s.pivot && s.pick !== null ? (k === s.pick && !s.flipped ? `pick=${k}` : k === s.hi ? 'end' : null)
+          : k === s.i && k === j ? 'split=j' : k === s.i ? `split=${k}` : k === j ? `j=${k}` : k === s.hi && s.pivot ? 'end' : null)
         : (k === j ? `j=${k}` : null);
       row.label(k, tag ?? k, tag !== null);
     });
@@ -77,7 +87,7 @@ export async function mount(host, api, mode) {
   // Light the lines being acted out, with the live values of i and j beside the loops.
   function beat(lit, after = false, pending = false) {
     const j = quick ? Math.min(s.j, s.hi) : s.j;
-    api.beat({ lit, after, pending, notes: { 's.fori': `i = ${s.i}`, 's.forj': `j = ${j}`, 's.forj2': `j = ${j}`, 'q.for': `j = ${j}`, 'q.i': `split = ${s.i}` } });
+    api.beat({ lit, after, pending, notes: { 's.fori': `i = ${s.i}`, 's.forj': `j = ${j}`, 's.forj2': `j = ${j}`, 'q.for': s.pivot ? `j = ${j}` : '', 'q.i': s.pivot ? `split = ${s.i}` : '' } });
   }
 
   // Run fn once the penguins have landed.
@@ -98,7 +108,7 @@ export async function mount(host, api, mode) {
       onBlocked: () => {
         if (s.solved || busy()) return;
         if (s.warn) api.act({ t: 'swap' });
-        else if (quick && !s.pivot) api.say('Pick a pivot first. Tap the crate.');
+        else if (setup()) api.say(hint(s));
         else if (quick) api.say(checked() ? `Every block is compared. Now ${at(s, s.hi)} goes to the split-penguin.` : `The j-penguin is standing on ${at(s, s.j)}. Decide about that block.`);
         else api.say(`Only neighbours are compared. The j-penguin is at ${at(s, s.j)} and ${at(s, s.j + 1)}.`);
       },
@@ -129,7 +139,7 @@ export async function mount(host, api, mode) {
     } });
     stage.grab({ centre: crate.middle, radius: 48, onTap: () => {
       if (s.solved || busy()) return;
-      if (!s.pivot) api.act({ t: 'pivot', at: s.lo + Math.floor(Math.random() * (s.hi - s.lo + 1)) });
+      if (setup()) api.act(setupAct());
       else api.say(`The pivot is ${at(s, s.hi)}. Smaller blocks go to the split-penguin, bigger ones stay.`);
     } });
   }
@@ -146,14 +156,15 @@ export async function mount(host, api, mode) {
       clearTimeout(timer);
       then = null; drag = hover = -1;
       row.arrange(s.order, !first);
-      if (quick) { crate.ready = !s.pivot && !s.solved; crate.set(s.pivotNum, fx.pivot); }
+      if (quick) { crate.ready = !s.pivot && !s.solved && (s.pick === null || s.flipped); crate.set(s.pivotNum, fx.pivot); }
       paint();
 
-      if (!fx.swap && !fx.leave && !fx.place) {                                  // opened, undone, or a pivot was picked
+      if (!fx.swap && !fx.leave && !fx.place) {                                  // opened, undone, or a step towards the pivot
+        if (fx.pick || fx.flip || fx.pivot) moved = performance.now();
         // The picked block slides to the end; the penguins hop while the one below them moves.
-        if (fx.moved) { moved = performance.now(); birds.forEach(p => p.hopTo(p.object.position.clone().setY(BLOCK), { ms: 400, hop: .6 })); then = () => stand(true); }
+        if (fx.moved) { birds.forEach(p => p.hopTo(p.object.position.clone().setY(BLOCK), { ms: 400, hop: .6 })); then = () => stand(true); }
         else stand(!first);
-        beat(fx.pivot ? ['q.pick', 'q.toend', 'q.pivot', 'q.i'] : undefined, true);
+        beat(fx.pick ? ['q.pick'] : fx.flip ? ['q.toend'] : fx.pivot ? ['q.pivot', 'q.i'] : undefined, true);
         finish(first);
         return;
       }
