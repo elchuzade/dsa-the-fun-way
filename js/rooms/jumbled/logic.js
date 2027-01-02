@@ -142,14 +142,12 @@ export function hint(s) {
   if (s.mode === 'brute') return bruteHint(s, TARGET);
   if (s.done) return 'No blocks are left and the door is still shut. Undo: one block had its partner waiting on the wall.';
   const num = NUMS[s.i];
-  if (s.partner === null) {
-    return s.i === 0
-      ? `The blocks are jumbled, so the wall keeps track. Tap the crate: what does the lit block need to reach ${TARGET}?`
-      : 'Tap the crate for the next block.';
-  }
+  if (!s.open) return 'The blocks are jumbled, so a wall will remember them. Tap the wall to open it.';
   const p = s.partner;
-  if (s.i === 0) return `${num} needs ${p}. No ${p} on the wall yet, so drag the block into the wall to remember it.`;
-  return `${num} needs ${p}. Is it on the wall?`;
+  if (p === null) return `Tap the crate: what does ${num} need to reach ${TARGET}?`;
+  return p in s.seen
+    ? `${num} needs ${p}, and ${p} is on the wall. Tap the ${p}.`
+    : `${num} needs ${p}. It is not on the wall yet. Tap cubby ${num} to remember ${num}.`;
 }
 
 export function summary(s) {

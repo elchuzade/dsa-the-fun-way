@@ -7,6 +7,7 @@
 //   stage.moveTo(obj, { pos, quat, scale }, { ms, hop })
 //   stage.tween(key, ms, fn)                fn(0..1), replaces an older one with that key
 //   stage.label(cls, at)                    HTML text pinned to a 3D point
+//   stage.beacon(at)                        a pulsing hand on the thing to tap next
 //   stage.grab({...})                       something the thumb can drag or tap
 //   stage.close()
 
@@ -335,6 +336,11 @@ class Stage {
     const l = { el, at };
     this.labels.push(l);
     return el;
+  }
+
+  // Shows where to tap next. at() gives the 3D point, or null when there is nothing to tap.
+  beacon(at) {
+    this.label('tap3', () => (this.drag?.moved ? null : at())).innerHTML = '<i></i><b>👆</b>';
   }
 
   toScreen(v) {

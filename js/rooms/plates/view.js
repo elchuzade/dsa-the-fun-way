@@ -4,7 +4,7 @@ import { openStage, T, V } from '../../engine3d/stage.js';
 import { makeFloe, makeDoor, makePenguin, makePlate, RING, BLOCK } from '../../engine3d/actors.js';
 import { makeRow } from '../../engine3d/row.js';
 import { mountPairs } from '../shared/pairs.js';
-import { NUMS, nextTest } from './logic.js';
+import { NUMS, next, nextTest } from './logic.js';
 
 const N = NUMS.length, SMALL = .64, PLATE = V(0, 0, 2.9);
 
@@ -46,6 +46,10 @@ export async function mount(host, api, mode) {
   };
   const ask = stage.label('sum3 r', () => (s && s.stack.length ? seat(s.stack.length - 1).add(V(.5, .3, .2)) : null));
 
+  const face = b => b.position.clone().add(V(0, .45 * b.scale.x, .4 * b.scale.x));
+  const live = () => s && !s.solved && !s.warn && s.i < N;
+  stage.beacon(() => (live() ? face(row.blocks[next(s).t === 'pop' ? top() : s.i]) : null));
+
   function stand(animate) {
     const k = here(), to = V(row.x(k), s.stack.includes(k) ? 0 : BLOCK, 0);
     walker.floor = to.y;
@@ -73,7 +77,7 @@ export async function mount(host, api, mode) {
 
   row.blocks.forEach((b, k) => stage.grab({
     object: b, lift: .5,
-    centre: () => b.position.clone().add(V(0, .45 * b.scale.x, .4 * b.scale.x)), radius: 30,
+    centre: () => face(b), radius: 30,
     enabled: () => !s.solved && !busy() && !s.warn && (k === s.i || k === top()),
     onTap: () => api.act({ t: k === s.i ? 'push' : 'pop' }),
     onBlocked: () => {
@@ -91,10 +95,14 @@ export async function mount(host, api, mode) {
     },
     back: () => { stage.moveTo(b, homeOf(k), { ms: 340, hop: .3 }); stand(true); },
   }));
-  stage.grab({
-    centre: walker.middle, radius: 32,
-    onTap: () => { walker.jump(); if (!s.solved) api.say('The i-penguin steps on by itself once its block is on the stack.'); },
-  });
+  // The penguin and the plate stand for "stack this block", unless the top one must go first.
+  const stackIt = () => {
+    if (!live() || busy()) return;
+    if (next(s).t === 'push') api.act({ t: 'push' });
+    else api.say(`First free the ${NUMS[top()]}: tap it on the stack.`);
+  };
+  stage.grab({ centre: walker.middle, radius: 32, onTap: stackIt });
+  stage.grab({ centre: () => seat(0), radius: 46, onTap: stackIt });
 
   return {
     render(ns, fx = {}) {

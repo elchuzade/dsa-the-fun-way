@@ -4,7 +4,7 @@ import { openStage, T, V } from '../../engine3d/stage.js';
 import { makeFloe, makeDoor, makePenguin, makeCrate, makeWall, RING, BLOCK } from '../../engine3d/actors.js';
 import { makeRow } from '../../engine3d/row.js';
 import { mountPairs } from '../shared/pairs.js';
-import { NUMS, TARGET, SLOTS } from './logic.js';
+import { NUMS, TARGET, SLOTS, next } from './logic.js';
 
 const N = NUMS.length;
 
@@ -41,19 +41,33 @@ export async function mount(host, api, mode) {
   const here = () => Math.min(s.i, N - 1);
   const ground = () => (s.done ? 0 : BLOCK);
 
+  // There is always one right next move, so a tap on anything that has to do with it is
+  // enough: the block, its penguin, the crate, the ball or the wall. Dragging works too.
+  // A second tap right after the first is ignored, so a double tap is not two moves.
+  let moved = -1e9;
+  const todo = () => (s && !s.solved && !s.done ? next(s).t : null);
+  const go = () => { if (todo() && performance.now() - moved > 350) api.act(next(s)); };
+  stage.beacon(() => ({
+    open: () => wall.position.clone(),
+    partner: crate.middle,
+    store: () => wall.cell(NUMS[s.i]),
+    match: () => wall.cell(s.partner),
+  }[todo()]?.() ?? null));
+
   const beat = (lit, after, i = here()) => api.beat({ lit, after, notes: { for: `i = ${i}` } });
   stage.onTick(() => { if (looping && !walker.moving()) { looping = false; beat([], true); } });
 
   function paint() {
+    const t = todo();
     row.blocks.forEach((b, i) => {
       const cur = i === s.i && !s.solved, glow = !!s.found && s.found.includes(i);
-      b.setLook({ glow, ring: cur ? RING.amber : null, dim: i > s.i && !s.solved ? .6 : 1 });
+      b.setLook({ glow, ring: cur || (t === 'match' && i === s.seen[s.partner]) ? RING.amber : null, dim: i > s.i && !s.solved ? .6 : 1 });
       row.label(i, cur ? `i=${i}` : i, cur);
     });
     const cells = {};
     for (const [k, v] of Object.entries(s.seen)) cells[k] = { val: v };
     if (s.partner !== null && s.partner >= 1 && s.partner <= SLOTS) (cells[s.partner] ??= {}).probe = true;
-    if (dest) (cells[NUMS[s.i]] ??= {}).dest = true;
+    if (dest || t === 'store') (cells[NUMS[s.i]] ??= {}).dest = true;
     wall.paint(cells);
   }
 
@@ -66,6 +80,7 @@ export async function mount(host, api, mode) {
     radius: 32, lift: .6,
     enabled: () => !s.solved && i === s.i,
     onBlocked: () => { if (!s.solved && i > s.i) api.say('One at a time, in order. The penguin is standing on the next block.'); },
+    onTap: go,
     onStart: () => stand(0, { ms: 240, hop: 0 }),
     pick: (p, x, y) => (overWall(x, y) ? 'wall' : p.distanceTo(crate.object.position) < 1.5 ? 'crate' : null),
     onHover: t => { dest = t === 'wall'; paint(); },
@@ -77,29 +92,25 @@ export async function mount(host, api, mode) {
     back: () => { stage.moveTo(b, homeOf(i), { ms: 340, hop: .3 }); stand(BLOCK, { ms: 380, hop: .8 }); },
   }));
 
-  // The partner ball: carry it to the wall to look it up. Tap the crate to make it.
+  // The partner ball: tap it, or carry it to the wall, to look it up.
   stage.grab({
     object: crate.ball, centre: () => (crate.has ? crate.ball.position.clone() : null), radius: 40, lift: .4,
     enabled: () => s.partner !== null && !s.solved,
     pick: (p, x, y) => (overWall(x, y) ? 'wall' : null),
+    onTap: go,
     onDrop: () => { api.act({ t: 'match' }); return false; },
     back: () => stage.moveTo(crate.ball, { pos: crate.rest() }, { ms: 380, hop: .4 }),
   });
   stage.grab({ centre: () => (crate.has ? null : crate.middle()), radius: 46, onTap: () => api.act({ t: 'partner' }) });
-  stage.grab({
-    object: walker.object, centre: walker.middle, radius: 32, enabled: () => false,
-    onBlocked: () => { walker.jump(); if (!s.solved) api.say('The penguin moves on by itself once its block is dealt with.'); },
-  });
-  stage.grab({
-    hit: (x, y) => overWall(x, y),
-    onTap: () => { if (!s.open) api.act({ t: 'open' }); },
-  });
+  stage.grab({ centre: walker.middle, radius: 32, onTap: go });
+  stage.grab({ hit: (x, y) => overWall(x, y), onTap: go });
 
   return {
     render(ns, fx = {}) {
       const first = s === null;
       s = ns;
       dest = false;
+      if (fx.store || fx.partner) moved = performance.now();
       clearTimeout(timer);
       row.blocks.forEach((b, i) => {
         const to = homeOf(i);

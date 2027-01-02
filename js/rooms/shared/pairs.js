@@ -103,6 +103,7 @@ export async function mountPairs(host, api, game) {
     if (next) api.act({ t: 'pair', a: next[0], b: next[1] });
   };
   stage.onTick(() => { if (queued && ready()) go(); });
+  stage.beacon(() => (s && !s.solved && ready() && nextOf(s) ? pj.middle() : null));
 
   stage.grab({
     object: pj.object, centre: pj.middle, radius: 44,

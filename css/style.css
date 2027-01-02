@@ -477,3 +477,12 @@ button { font: inherit; color: inherit; }
   #projector.dock .p-why dt { font-size: 15px; }
   #projector.dock .p-why dd { font-size: 16px; }
 }
+
+/* The hand that shows what to tap next. */
+.tap3 { width: 0; height: 0; z-index: 3; }
+.tap3 i { position: absolute; left: -27px; top: -27px; width: 54px; height: 54px; box-sizing: border-box;
+  border: 3px solid #fff; border-radius: 50%; box-shadow: 0 0 12px #ffb52e, inset 0 0 8px #ffb52e; animation: tap-ring 1.3s ease-out infinite; }
+.tap3 b { position: absolute; left: 6px; top: 8px; font-size: 28px; line-height: 1; filter: drop-shadow(0 2px 3px #0008); animation: tap-hand 1.3s ease-in-out infinite; }
+@keyframes tap-ring { 0% { transform: scale(.55); opacity: 1; } 75%, 100% { transform: scale(1.15); opacity: 0; } }
+@keyframes tap-hand { 0%, 100% { transform: none; } 50% { transform: translate(5px, 7px); } }
+@media (prefers-reduced-motion: reduce) { .tap3 i, .tap3 b { animation: none; } }

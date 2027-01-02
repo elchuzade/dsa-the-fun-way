@@ -4,7 +4,7 @@ import { openStage, V } from '../../engine3d/stage.js';
 import { makeFloe, makeDoor, makePenguin, makeCrate, RING } from '../../engine3d/actors.js';
 import { makeRow } from '../../engine3d/row.js';
 import { mountPairs } from '../shared/pairs.js';
-import { NUMS, TARGET } from './logic.js';
+import { NUMS, TARGET, next } from './logic.js';
 
 const N = NUMS.length;
 
@@ -40,6 +40,12 @@ export async function mount(host, api, mode) {
     }
   }
 
+  stage.beacon(() => {
+    if (!s || s.solved || s.met || s.warn) return null;
+    const a = next(s);
+    return a.t === 'weigh' ? crate.middle() : bots[a.who].middle();
+  });
+
   const beat = lit => api.beat({ lit, notes: { 'r.while': `left = ${s.left}, right = ${s.right}` } });
   stage.onTick(() => {
     if (landing && !bots.left.moving() && !bots.right.moving()) { landing = false; beat(['r.while']); }
@@ -57,16 +63,17 @@ export async function mount(host, api, mode) {
     });
   }
 
+  // Awake, each penguin can only step one way: inward. So a tap is enough.
+  const tap = who => {
+    const ok = api.act(s[who] === null ? { t: 'wake', who } : s.met ? { t: 'weigh' } : { t: 'step', who });
+    if (!ok) bots[who].jump();
+  };
   for (const who of ['left', 'right']) {
     const b = bots[who];
     stage.grab({
       object: b.object, centre: b.middle, radius: 44,
       enabled: () => !s.solved,
-      // Awake, each penguin can only step one way: inward. So a tap is enough.
-      onTap: () => {
-        const ok = api.act(s[who] === null ? { t: 'wake', who } : s.met ? { t: 'weigh' } : { t: 'step', who });
-        if (!ok) b.jump();
-      },
+      onTap: () => tap(who),
       onStart: () => { b.held = true; if (s[who] !== null) dragging = who; paint(); },
       pick: p => row.nearest(p.x),
       onHover: c => { hover = c ?? -1; paint(); },
@@ -80,9 +87,15 @@ export async function mount(host, api, mode) {
       back: () => stand(true),
     });
   }
+  // A tap on a penguin's block, or on the block it steps to next, counts as a tap on it.
   row.blocks.forEach((b, i) => stage.grab({
-    centre: () => row.spot(i).add(V(0, .45, .4)), radius: 24, enabled: () => false,
-    onBlocked: () => { if (!s.solved) api.say('The blocks stay put here. Move the penguins instead.'); },
+    centre: () => row.spot(i).add(V(0, .45, .4)), radius: 24,
+    onTap: () => {
+      if (s.solved) return;
+      const near = ['left', 'right'].filter(who => i === pos(who) || (s[who] !== null && i === inward(who)));
+      const who = near.includes(next(s).who) ? next(s).who : near[0];
+      if (who) tap(who); else api.say('The blocks stay put here. Tap a penguin instead.');
+    },
   }));
   stage.grab({ centre: crate.middle, radius: 48, onTap: () => api.act({ t: 'weigh' }) });
 

@@ -386,9 +386,11 @@ export function makeWall(stage, slots) {
         const x = ((k - 1) % COLS) * cw, y = Math.floor((k - 1) / COLS) * ch, c = cells[k] || {};
         if (c.probe || c.dest) {
           g.fillStyle = c.dest ? '#17606a' : c.val !== undefined ? '#6d5a22' : '#33407a'; g.fillRect(x, y, cw, ch);
+          // An empty partner cubby is only tinted: the outline is for the cubby to tap.
+          if (!c.dest && c.val === undefined) g.globalAlpha = .35;
           g.strokeStyle = c.dest ? '#35d0ba' : '#ffc857'; g.lineWidth = 9;
           if (c.probe && c.val === undefined) g.setLineDash([22, 15]);
-          g.strokeRect(x + 14, y + 14, cw - 28, ch - 28); g.setLineDash([]);
+          g.strokeRect(x + 14, y + 14, cw - 28, ch - 28); g.setLineDash([]); g.globalAlpha = 1;
         }
         const full = c.val !== undefined;
         g.fillStyle = '#a9bdf0'; g.textBaseline = 'middle'; g.textAlign = 'center';
@@ -398,6 +400,9 @@ export function makeWall(stage, slots) {
     });
   };
   o.paint({});
+
+  // The middle of a cubby, in the room.
+  o.cell = k => o.localToWorld(centre(k).setZ(.1));
 
   // Where a stored block sits: its number facing out of the cubby.
   o.seat = k => {

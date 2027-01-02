@@ -145,7 +145,9 @@ export function hint(s) {
       ? `Nobody is waiting. Tap ${num} to put it on the stack.`
       : `Every block waits for the next bigger number. Tap ${num} to let it wait on the stack.`;
   }
-  return `Is ${num} the bigger number ${NUMS[top]} waits for? Yes: tap ${NUMS[top]} on the stack. No: tap ${num} to stack it on top.`;
+  return num > NUMS[top]
+    ? `${num} is the bigger number ${NUMS[top]} waits for. Tap the ${NUMS[top]} on the stack to free it.`
+    : `${num} is not bigger than ${NUMS[top]}. Tap the ${num} to stack it on top.`;
 }
 
 export function summary(s) {

@@ -172,7 +172,9 @@ export function hint(s) {
     return s.weighs === 0
       ? 'Tap the crate to add up the two blocks the penguins stand on.'
       : 'Tap the crate to add up the new pair.';
-  return `${s.total} is too ${s.total > TARGET ? 'big' : 'small'}. Tap the penguin that should step inward.`;
+  return s.total > TARGET
+    ? `${s.total} is too big. Tap the right penguin: it steps to a smaller block.`
+    : `${s.total} is too small. Tap the left penguin: it steps to a bigger block.`;
 }
 
 export function summary(s) {

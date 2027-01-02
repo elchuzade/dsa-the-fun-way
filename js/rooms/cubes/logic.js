@@ -191,9 +191,12 @@ export function hint(s) {
         : `${w.x} is bigger than ${w.y}, but you left it in front. Undo and swap them.`;
     }
     const x = at(s, s.j), y = at(s, s.j + 1);
+    const todo = x > y
+      ? `${x} is bigger than ${y}. Tap the ${x} to swap them.`
+      : `${x} and ${y} are in order. Tap the j-penguin to walk on.`;
     return s.checks === 0
-      ? `Sort the row, small to big. ${x} and ${y}: tap a block to swap them, or tap the penguin to leave them.`
-      : `${x} and ${y}: tap a block to swap them, or tap the penguin to leave them.`;
+      ? `Sort the row, small to big. ${todo}`
+      : todo;
   }
   if (w) {
     return w.t === 'swap'
@@ -207,7 +210,10 @@ export function hint(s) {
   }
   const p = at(s, s.hi);
   if (s.j === s.hi) return `All compared. Tap the ${p} block to put it between the smaller and the bigger ones.`;
-  return `Is ${at(s, s.j)} smaller than ${p}? Yes: tap the block to send it to the split-penguin. No: tap the j-penguin to walk on.`;
+  const x = at(s, s.j);
+  return x < p
+    ? `${x} is smaller than the pivot ${p}. Tap the ${x} to send it to the split-penguin.`
+    : `${x} is not smaller than the pivot ${p}. Tap the j-penguin to walk on.`;
 }
 
 export function summary(s) {
@@ -255,7 +261,8 @@ export const values = s => ({
 
 // The right next move in the smart approach. Played to the end it gives the full code
 // that a player can then try to write from memory.
-export const next = s => (!s.pivot ? { t: 'pivot' }
+export const next = s => (s.mode === 'brute' ? { t: at(s, s.j) > at(s, s.j + 1) ? 'swap' : 'leave' }
+  : !s.pivot ? { t: 'pivot' }
   : s.j === s.hi ? { t: 'place' }
   : { t: at(s, s.j) < at(s, s.hi) ? 'swap' : 'leave' });
 
