@@ -33,7 +33,10 @@
 //                      code for the "write it from memory" test (engine/writer.js)
 //   tests           { cases, random, big }  rows that typed code is tested on (engine/run.js)
 //
-// view.js exports async mount(host, api, mode) -> { render(state, fx), destroy() }
+// Rooms 5 to 14 are shorter to write: logic.js records the algorithm step by step with
+// shared/tape.js, which makes all of the above, and shared/scene.js is the view of them all.
+//
+// view.js exports async mount(host, api, mode, room) -> { render(state, fx), destroy() }
 // The view builds the room from js/engine3d and is loaded when a room is opened.
 //   api.act(action) -> true if accepted;  api.say(text) shows a message
 //
@@ -47,12 +50,34 @@ import * as sortedLogic from './sorted/logic.js';
 import * as jumbledLogic from './jumbled/logic.js';
 import * as cubesLogic from './cubes/logic.js';
 import * as platesLogic from './plates/logic.js';
+import stock from './stock/logic.js';
+import search from './search/logic.js';
+import chain from './chain/logic.js';
+import window from './window/logic.js';
+import intervals from './intervals/logic.js';
+import kth from './kth/logic.js';
+import fishing from './fishing/logic.js';
+import nests from './nests/logic.js';
+import islands from './islands/logic.js';
+import coins from './coins/logic.js';
+
+const scene = () => import('./shared/scene.js');
 
 export const rooms = [
   { id: 'sorted', slug: 'two-sum-sorted-array', title: 'The sorted corridor', teaches: 'Two pointers', ...sortedLogic, view: () => import('./sorted/view.js') },
   { id: 'jumbled', slug: 'two-sum-unsorted-array', title: 'The jumbled corridor', teaches: 'Hash map', ...jumbledLogic, view: () => import('./jumbled/view.js') },
   { id: 'cubes', slug: 'sort-an-array', title: 'The cube shelf', teaches: 'Sorting by swapping', ...cubesLogic, view: () => import('./cubes/view.js') },
   { id: 'plates', slug: 'next-bigger-number', title: 'The plate stack', teaches: 'Stacks', ...platesLogic, view: () => import('./plates/view.js') },
+  { id: 'stock', slug: 'best-time-to-buy-and-sell', title: 'The fish market', teaches: 'One pass', ...stock, view: scene },
+  { id: 'search', slug: 'binary-search', title: 'The frozen library', teaches: 'Binary search', ...search, view: scene },
+  { id: 'chain', slug: 'reverse-linked-list', title: 'The penguin chain', teaches: 'Linked lists', ...chain, view: scene },
+  { id: 'window', slug: 'longest-stretch-without-repeats', title: 'The sliding sledge', teaches: 'Sliding window', ...window, view: scene },
+  { id: 'intervals', slug: 'merge-intervals', title: 'The overlapping floes', teaches: 'Intervals', ...intervals, view: scene },
+  { id: 'kth', slug: 'kth-largest-number', title: 'The podium', teaches: 'Quickselect', ...kth, view: scene },
+  { id: 'fishing', slug: 'house-robber', title: 'The fishing holes', teaches: 'Dynamic programming', ...fishing, view: scene },
+  { id: 'nests', slug: 'kth-smallest-in-search-tree', title: 'The nesting tree', teaches: 'Search trees', ...nests, view: scene },
+  { id: 'islands', slug: 'connected-groups', title: 'The floating islands', teaches: 'Graphs', ...islands, view: scene },
+  { id: 'coins', slug: 'coin-change', title: 'The vending machine', teaches: 'Dynamic programming with a table', ...coins, view: scene },
 ];
 
 // Shown greyed out below the rooms: { title, teaches }

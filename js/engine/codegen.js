@@ -27,8 +27,29 @@
 //   ['and', a, b]  ['filled'] (the stack is not empty)  ['top'] (of the stack)
 // The name 'num' means the current element inside an 'enum' loop; it is written as `current`.
 //
-// To add a language, add an entry to LANGS. The shapes a function can have are in SHAPES.
+// More nodes, written with the table in codegen-data.js:
+//   { k, op: 'put', to, e }                     to = e, for any place: a name, ['in', ...], ['.', ...]
+//   { k, op: 'back', e }                        return e
+//   { k, op: 'list', name, of, stack? }         an empty list that grows
+//   { k, op: 'zeros', name, size, bool? }       a list of zeros (or false)
+//   { k, op: 'nil', name, ty }                  a variable that points to nothing yet
+//   { k, op: 'add', list, e } { k, op: 'drop', list, i }   append / remove position i
+//   { k, op: 'pop', to, ty? }                   take the top of the stack; ty: to is new
+//   { k, op: 'sortnums' | 'sortpairs', list }   the built-in sort
+//   { k, op: 'each', v, list, body }            v is every item of list in turn
+//   decl takes ty: 'node' | 'tree' | 'bool' where a language wants the type
+//   as: { rust: 'line' or [lines] } on any node or branch replaces its text in that language
+// and expressions
+//   ['in', list, i]  ['li', list, i] (a list that grows)  ['size', list, grows?]  ['last', list]
+//   ['full', list]  ['bare', list]  ['.', block, field]  ['dot', block, field] (never nothing)
+//   ['some', block]  ['none']  ['or', a, b]  ['not', x]  ['yes']  ['no']
+//   ['max', a, b]  ['min', a, b]  ['mid', a, b]  ['pair', a, b]  ['self', fn, ...args]
+//
+// To add a language, add an entry to LANGS and to DATA. The shapes a function can have are in SHAPES.
 
+import { DATA } from './codegen-data.js';
+
+// A room may also say params and ret itself (meta.params, meta.ret).
 // meta.shape -> [parameters as [name, type], what it returns]
 // arr = array to read, marr = array changed in place, idx = an index
 const SHAPES = {
@@ -280,12 +301,21 @@ export function expr(x, L) {
     case 'rand': return L.rand(expr(a, L), expr(b, L));
     case 'filled': return L.filled;
     case 'top': return L.top;
+    case 'in': return `${expr(a, L)}[${expr(b, L)}]`;
+    case 'size': return DATA[L.id].size(expr(a, L), b);
+    case 'self': return `${L.fnName(a)}(${x.slice(2).map(e => expr(e, L)).join(', ')})`;
+    case '.': return DATA[L.id].field(expr(a, L), b);
+    case 'dot': return DATA[L.id].dot(expr(a, L), b);
+    case 'or': return `${expr(a, L)} ${DATA[L.id].or} ${expr(b, L)}`;
+    case 'none': case 'yes': case 'no': return DATA[L.id][op];
+    case 'li': case 'last': case 'full': case 'bare': case 'some': case 'not': case 'max': case 'min': case 'mid': case 'pair':
+      return DATA[L.id][op](...x.slice(1).map(e => expr(e, L)));
     default: return `${expr(a, L)} ${op} ${expr(b, L)}`;
   }
 }
 
 function emit(nodes, depth, L, out) {
-  const pad = '    '.repeat(depth);
+  const pad = '    '.repeat(depth), D = DATA[L.id];
   const line = (node, t, extra) => out.push({ k: node.k, t: pad + t, run: node.run, node, ...extra });
   // Some languages need several lines for one step: they share its key ('k', 'k~1', ...).
   const lines = (node, all) => all.forEach((t, i) => line({ ...node, k: i ? `${node.k}~${i}` : node.k }, t));
@@ -294,14 +324,15 @@ function emit(nodes, depth, L, out) {
     if (n.type === 'map') return L.mapNew;
     if (n.type === 'stack') return L.stackNew;
     if (n.type === 'res') return L.resLine ?? L.decl('answer', L.resNew, !!L.varRes, L.resType);
-    return L.decl(n.name, expr(n.e, L), !!n.mut);
+    return L.decl(n.name, expr(n.e, L), !!n.mut, n.ty && D.types?.[n.ty]);
   };
   const block = (node, head) => {
-    line(node, head, { loop: true });
+    line(node, node.as?.[L.id] ?? head, { loop: true });
     emit(node.body, depth + 1, L, out);
     if (L.close) out.push({ k: node.k + '.end', t: pad + L.close, node, end: 'loop' });
   };
   for (const n of nodes) {
+    if (n.as?.[L.id] && !n.body) { lines(n, [n.as[L.id]].flat()); continue; }
     switch (n.op) {
       case 'decl': line(n, decl(n)); break;
       case 'mapset': line(n, L.mapSet(expr(n.key, L), expr(n.val, L))); break;
@@ -326,13 +357,29 @@ function emit(nodes, depth, L, out) {
       case 'break': line(n, 'break' + end); break;
       case 'done': line(n, 'return' + end); break;
       case 'retres': line(n, 'return answer' + end); break;
+      case 'put': line(n, `${expr(n.to, L)} = ${expr(n.e, L)}${end}`); break;
+      case 'back': line(n, `return ${expr(n.e, L)}${end}`); break;
+      case 'list': line(n, D.list(n.name, n.of, n.stack)); break;
+      case 'zeros': line(n, D.zeros(n.name, expr(n.size, L), n.bool)); break;
+      case 'nil': line(n, D.nil(n.name, D.types?.[n.ty])); break;
+      case 'add': line(n, D.add(expr(n.list, L), expr(n.e, L))); break;
+      case 'drop': line(n, D.drop(expr(n.list, L), expr(n.i, L))); break;
+      case 'sortnums': line(n, D.sortNums(n.list)); break;
+      case 'sortpairs': line(n, D.sortPairs(n.list)); break;
+      case 'pop': {
+        // Where a stack cannot hand over its top in one go, look first and then remove.
+        const set = e => (n.ty ? L.decl(n.to, e, false, D.types?.[n.ty]) : `${expr(n.to, L)} = ${e}${end}`);
+        lines(n, D.pop ? [set(D.pop)] : L.id === 'go' ? [set(L.top), 'stack = stack[:len(stack)-1]'] : [set(L.top), 'stack.pop_back();']);
+        break;
+      }
+      case 'each': block(n, D.each(n.v, expr(n.list, L))); break;
       case 'say': line(n, `${L.comment} ${n.text}`); break;
       case 'while': block(n, L.while(expr(n.cond, L))); break;
       case 'for': block(n, L.forRange(n.v, expr(n.from, L), n.to === undefined ? L.len : expr(n.to, L))); break;
       case 'enum': block(n, L.forEnum()); break;
       case 'if':
         n.branches.forEach((b, i) => {
-          const head = i === 0 ? L.if(expr(b.cond, L)) : b.cond ? L.elif(expr(b.cond, L)) : L.else();
+          const head = b.as?.[L.id] ?? (i === 0 ? L.if(expr(b.cond, L)) : b.cond ? L.elif(expr(b.cond, L)) : L.else());
           line(b, head, { branch: i });
           emit(b.body, depth + 1, L, out);
         });
@@ -348,7 +395,7 @@ export function render(tree, L, meta) {
   emit(tree, 0, L, out);
   // Stricter languages need every path to return something. That line belongs
   // to the function, not to the player, so it is shown dimmed.
-  if (out.length && needsFallback(meta, L)) out.push({ k: 'frame.ret', t: L.fallback, dim: true });
+  if (out.length && needsFallback(meta, L)) out.push({ k: 'frame.ret', t: fallbackOf(meta, L), dim: true });
   return out;
 }
 
@@ -362,12 +409,14 @@ export function markRun(tree, keys) {
   return tree;
 }
 
-// Only two sum can end without an answer; the other functions always finish.
-export const needsFallback = (meta, L) => (meta.shape ?? 'pair') === 'pair' && !!L.fallback;
+// Most functions always finish with a return. Two sum can end without an answer; a room with
+// its own shape says so with open: true, and its last line is then return -1.
+export const needsFallback = (meta, L) => (meta.open || (meta.shape ?? 'pair') === 'pair') && !!L.fallback;
+export const fallbackOf = (meta, L) => (!needsFallback(meta, L) ? null : meta.open ? `return -1${L.semi ?? ';'}` : L.fallback);
 
 export const signature = (meta, L) => {
-  const [params, ret] = SHAPES[meta.shape ?? 'pair'], t = L.types;
+  const [params, ret] = meta.params ? [meta.params, meta.ret] : SHAPES[meta.shape ?? 'pair'], t = L.types && { view: L.types.arr, ...L.types, ...DATA[L.id].types };
   return L.fn(L.fnName(meta.fn), params.map(([n, k]) => [n, t?.[k]]), t?.[ret]);
 };
 export const contextLines = (inputs, L) =>
-  Object.entries(inputs).map(([name, v]) => `${L.comment} ${name} = ${Array.isArray(v) ? `[${v.join(', ')}]` : v}`);
+  Object.entries(inputs).map(([name, v]) => `${L.comment} ${name} = ${Array.isArray(v) ? JSON.stringify(v).replace(/,/g, ', ') : v}`);

@@ -9,7 +9,7 @@
 
 import { rooms, upcoming } from './rooms/index.js';
 import { createProjector } from './engine/projector.js';
-import { LANGS, langById, render, markRun, signature, contextLines, needsFallback } from './engine/codegen.js';
+import { LANGS, langById, render, markRun, signature, contextLines, needsFallback, fallbackOf } from './engine/codegen.js';
 import { explainLine, explainContext, explainQuestion, wordsFor } from './engine/explain.js';
 import { load, save } from './engine/store.js';
 import { sfx, setSound, buzz } from './engine/sound.js';
@@ -182,7 +182,7 @@ async function enter(room, mode) {
     if (mine !== visit) return;
     const host = h('div', 'stage3d');
     roomEl.replaceChildren(host);
-    view = await mount(host, api, mode.id);
+    view = await mount(host, api, mode.id, room);
   } catch (e) {
     console.error(e);
     if (mine === visit) roomEl.replaceChildren(h('p', 'loading', 'The room could not open. This browser may have 3D graphics (WebGL) turned off, or the connection dropped. Go back and try again.'));
@@ -369,11 +369,12 @@ function showWrite(room, mode) {
   $('#w-replay').onclick = () => go(pathOf(room, mode));
   writer.open({
     L,
-    lines: render(room.code(state, {}), L, meta).filter(l => !l.dim),
-    given: { signature: signature(meta, L), fallback: needsFallback(meta, L) ? L.fallback : null, params: Object.keys(meta.inputs), pair: (meta.shape ?? 'pair') === 'pair' },
+    lines: render(room.code(state, {}), L, { ...meta, open: false }).filter(l => !l.dim),      // the closing line is given, not asked for
+    given: { signature: signature(meta, L), fallback: fallbackOf(meta, L), params: Object.keys(meta.inputs), pair: (meta.shape ?? 'pair') === 'pair' },
     // TypeScript runs as JavaScript once its types are taken out. The other languages cannot run here.
     runs: canRun(L) && {
-      lang: L.id, ts: L.id === 'typescript', tail: needsFallback(meta, L) ? L.fallback : '', strict: L.id === 'typescript', space: mode.space, usual: mode.title.toLowerCase(),
+      lang: L.id, ts: L.id === 'typescript', tail: fallbackOf(meta, L) ?? '', strict: L.id === 'typescript', space: room.tests.memory === false ? '' : mode.space, noSort: room.tests.noSort, long: room.tests.long,
+      types: meta.params?.map(p => p[1]), ret: meta.ret, usual: mode.title.toLowerCase(),
       model: render(room.code(state, {}), langById('javascript'), meta).map(l => l.t).join('\n'),
       modelName: langById('javascript').fnName(meta.fn), name: L.fnName(meta.fn), params: Object.keys(meta.inputs), shape: meta.shape ?? 'pair', big: room.tests.big, trap: room.tests.trap, ...rowsOf(room.tests),
     },

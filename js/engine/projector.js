@@ -8,8 +8,8 @@ import { h, desk, wording, copyText } from './dom.js';
 
 const esc = t => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-const KEYWORDS = new Set('while if elif else for in of return let const var val mut new as until int break and'.split(' '));
-const BUILTINS = new Set(['len', 'enumerate', 'range']);
+const KEYWORDS = new Set('while if elif else for foreach in of return let const var val mut new as until int bool boolean break and or not true false True False None null nil nullptr'.split(' '));
+const BUILTINS = new Set(['len', 'enumerate', 'range', 'max', 'min']);
 
 // vars: the names that can be tapped for an explanation.
 function highlight(t, mark, vars) {
@@ -28,7 +28,7 @@ function highlight(t, mark, vars) {
 
 // A value the way it is written in most languages: [1, 2], {12: 0}.
 const show = v => (v instanceof Map ? `{${[...v].map(([k, x]) => `${k}: ${x}`).join(', ')}}`
-  : Array.isArray(v) ? `[${v.join(', ')}]` : v === null || v === undefined ? '–' : String(v));
+  : Array.isArray(v) ? `[${v.map(x => (Array.isArray(x) ? show(x) : x)).join(', ')}]` : v === null || v === undefined ? '–' : String(v));
 
 export function createProjector(root) {
   const title = root.querySelector('.p-title');

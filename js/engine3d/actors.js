@@ -57,6 +57,7 @@ export function makeFloe(stage, front) {
 
 // ---- ice block ---------------------------------------------------------------
 
+// A block can get another text later: setText(n).
 export function makeBlock(n) {
   const o = new T.Group();
   const mat = ice();
@@ -87,7 +88,7 @@ export function makeBlock(n) {
     front.redraw((g, w) => {
       border(g, w, ring, dashed);
       g.fillStyle = glow ? '#6b3d00' : '#12254f';
-      g.font = `800 ${n > 9 ? 128 : 148}px ${MONO}`;
+      g.font = `800 ${String(n).length > 1 ? 128 : 148}px ${MONO}`;
       g.textAlign = 'center'; g.textBaseline = 'middle';
       g.fillText(n, w / 2, w / 2 + 8);
     });
@@ -96,8 +97,91 @@ export function makeBlock(n) {
     mat.emissive.set(glow ? '#ff9a1f' : '#2f8be0');
     mat.emissiveIntensity = glow ? .45 : .2 * dim;
   };
+  o.setText = text => { if (text !== n) { n = text; shown = ''; } };
   o.setLook();
   return o;
+}
+
+// A long floe: an interval on a number line, this wide.
+export function makeBar(text, width) {
+  const o = new T.Group(), H = .46, D = .5;
+  const mat = ice(), cube = mesh(new T.BufferGeometry(), mat, 0, H / 2, 0);
+  const face = canvasTexture(256, 128, () => {});
+  const label = new T.Mesh(new T.PlaneGeometry(.9, .45), new T.MeshBasicMaterial({ map: face, transparent: true, depthWrite: false, toneMapped: false }));
+  label.rotation.x = -Math.PI / 2; label.position.y = H + .007;
+  const edge = new T.Mesh(new T.BufferGeometry(), new T.MeshBasicMaterial({ toneMapped: false }));
+  o.add(edge, cube, label);
+  let w = 0, shown = '';
+  o.setText = (t, size) => {
+    text = t;
+    if (size === w) return;
+    w = size;
+    cube.geometry.dispose(); edge.geometry.dispose();
+    cube.geometry = new RoundedBoxGeometry(w - .06, H, D, 3, .1);
+    edge.geometry = new RoundedBoxGeometry(w + .08, .1, D + .14, 2, .05);
+  };
+  o.setLook = ({ ring = null, dim = 1, glow = false } = {}) => {
+    const key = [text, ring, dim, glow].join();
+    if (key === shown) return;
+    shown = key;
+    face.redraw((g, a, b) => { g.fillStyle = glow ? '#6b3d00' : '#12254f'; g.font = `800 ${text.length > 3 ? 84 : 96}px ${MONO}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, a / 2, b / 2 + 6); });
+    edge.visible = !!ring;
+    if (ring) edge.material.color.set(ring);
+    mat.color.set(glow ? '#ffd980' : '#a6d6ff').multiplyScalar(dim);
+    mat.emissive.set(glow ? '#ff9a1f' : '#2f8be0');
+    mat.emissiveIntensity = glow ? .45 : .2 * dim;
+  };
+  o.setText(text, width);
+  o.setLook();
+  return o;
+}
+
+export function makeCoin(n) {
+  const o = new T.Group(), R = .5;
+  const gold = new T.MeshStandardMaterial({ color: '#ffbf3d', roughness: .25, metalness: .3, envMapIntensity: 1.2 });
+  const body = mesh(new T.CylinderGeometry(R, R, .2, 40), gold, 0, R, 0);
+  body.rotation.x = Math.PI / 2;
+  const face = new T.Mesh(new T.PlaneGeometry(.9, .9), new T.MeshBasicMaterial({
+    transparent: true, depthWrite: false, toneMapped: false,
+    map: canvasTexture(192, 192, (g, w) => { g.fillStyle = '#5a3300'; g.font = `800 120px ${MONO}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(n, w / 2, w / 2 + 6); }),
+  }));
+  face.position.set(0, R, .107);
+  const rim = new T.Mesh(new T.TorusGeometry(R + .03, .05, 10, 44), new T.MeshBasicMaterial({ toneMapped: false }));
+  rim.position.y = R;
+  o.add(body, face, rim);
+  o.setText = () => {};
+  o.setLook = ({ ring = null, glow = false } = {}) => {
+    rim.visible = !!ring || glow;
+    rim.material.color.set(ring ?? '#ffffff');
+    gold.emissive.set(glow ? '#ff8a00' : '#000000'); gold.emissiveIntensity = .45;
+  };
+  o.setLook();
+  return o;
+}
+
+// What joins two blocks: an arrow that says what comes next, or a plain bridge.
+export function makeLink(arrow) {
+  const o = new T.Group(), UP = V(0, 1, 0);
+  const mat = new T.MeshStandardMaterial({ color: arrow ? '#ffb52e' : '#dcefff', roughness: .4 });
+  const rod = mesh(arrow ? new T.CylinderGeometry(.055, .055, 1, 12) : new T.BoxGeometry(.24, 1, .1), mat);
+  o.add(rod);
+  const tip = arrow ? mesh(new T.ConeGeometry(.16, .3, 18), mat) : null;
+  if (tip) o.add(tip);
+  o.span = (a, b) => {
+    const d = b.clone().sub(a), len = Math.max(.01, d.length()), dir = d.clone().normalize(), q = new T.Quaternion().setFromUnitVectors(UP, dir);
+    const body = Math.max(.01, len - (tip ? .26 : 0));
+    rod.position.copy(a).addScaledVector(dir, body / 2); rod.quaternion.copy(q); rod.scale.y = body;
+    if (tip) { tip.position.copy(b).addScaledVector(dir, -.15); tip.quaternion.copy(q); }
+  };
+  o.setLit = lit => mat.color.set(lit ? '#22c3ab' : arrow ? '#ffb52e' : '#dcefff');
+  return o;
+}
+
+// The thing to tap next, where an outline of its own is not possible: a ring on the ice.
+export function makeHalo(r) {
+  const m = new T.Mesh(new T.TorusGeometry(r, .055, 10, 48), new T.MeshBasicMaterial({ color: RING.amber, toneMapped: false }));
+  m.rotation.x = -Math.PI / 2;
+  return m;
 }
 
 // ---- penguin -------------------------------------------------------------------
@@ -207,7 +291,7 @@ export function makePenguin(stage, name, tone) {
     part.EyeL.scale.y = part.EyeR.scale.y = lid;
   });
 
-  const tag = stage.label('name3 t-' + tone, () => p.top());
+  const tag = stage.label('name3 t-' + tone, () => (o.visible ? p.top() : null));
   tag.textContent = name;
   const z = stage.label('zz3', () => (p.asleep ? p.top().add(V(.45, -.15, 0)) : null));
   z.textContent = 'z';

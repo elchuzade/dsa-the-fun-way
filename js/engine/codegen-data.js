@@ -1,0 +1,125 @@
+// How each language writes the things the later rooms need: lists that grow, linked blocks,
+// trees, yes/no values, max and min. Used by codegen.js next to its own table, LANGS.
+//
+// The functions get parts that are already written in the language and return text.
+// of: what a list holds, 'int', 'pair' (two numbers) or 'tree' (tree blocks).
+
+const math = { max: (a, b) => `Math.max(${a}, ${b})`, min: (a, b) => `Math.min(${a}, ${b})` };
+const plain = { max: (a, b) => `max(${a}, ${b})`, min: (a, b) => `min(${a}, ${b})` };
+const wrap = x => (/[ ]/.test(x) ? `(${x})` : x);
+const common = {
+  li: (l, i) => `${l}[${i}]`, field: (o, f) => `${o}.${f}`, dot: (o, f) => `${o}.${f}`,
+  or: '||', not: x => `!${x}`, yes: 'true', no: 'false', mid: (a, b) => `(${a} + ${b}) / 2`,
+};
+const js = {
+  ...common, ...math,
+  size: l => `${l}.length`, some: x => x, none: 'null', full: l => `${l}.length`, bare: l => `!${l}.length`,
+  mid: (a, b) => `Math.floor((${a} + ${b}) / 2)`, last: l => `${l}.at(-1)`, pair: (a, b) => `[${a}, ${b}]`,
+  list: n => `const ${n} = [];`, zeros: (n, size, bool) => `const ${n} = new Array(${size}).fill(${bool ? 'false' : '0'});`,
+  nil: n => `let ${n} = null;`, pop: 'stack.pop()',
+  add: (l, e) => `${l}.push(${e});`, drop: (l, i) => `${l}.splice(${i}, 1);`,
+  sortNums: l => `${l}.sort((a, b) => a - b);`, sortPairs: l => `${l}.sort((a, b) => a[0] - b[0]);`,
+  each: (v, l) => `for (const ${v} of ${l}) {`,
+};
+
+export const DATA = {
+  python: {
+    ...common, ...plain, types: null,
+    size: l => `len(${l})`, some: x => x, none: 'None', or: 'or', not: x => `not ${x}`, yes: 'True', no: 'False',
+    full: l => l, bare: l => `not ${l}`, mid: (a, b) => `(${a} + ${b}) // 2`, last: l => `${l}[-1]`, pair: (a, b) => `[${a}, ${b}]`,
+    list: n => `${n} = []`, zeros: (n, size, bool) => `${n} = [${bool ? 'False' : '0'}] * ${wrap(size)}`,
+    nil: n => `${n} = None`, pop: 'stack.pop()',
+    add: (l, e) => `${l}.append(${e})`, drop: (l, i) => `${l}.pop(${i})`,
+    sortNums: l => `${l}.sort()`, sortPairs: l => `${l}.sort()`,
+    each: (v, l) => `for ${v} in ${l}:`,
+  },
+  javascript: js,
+  typescript: {
+    ...js,
+    types: { count: 'number', pairs: 'number[][]', rpairs: 'number[][]', links: 'number[][]', node: 'ListNode | null', tree: 'TreeNode | null', slots: 'number[]', slot: 'number' },
+    last: l => `${l}.at(-1)!`, pop: 'stack.pop()!',
+    list: (n, of) => `const ${n}: ${{ int: 'number[]', pair: 'number[][]', tree: 'TreeNode[]' }[of]} = [];`,
+    nil: (n, T) => `let ${n}: ${T} = null;`,
+  },
+  java: {
+    ...common, ...math,
+    types: { count: 'int', pairs: 'List<int[]>', rpairs: 'List<int[]>', links: 'int[][]', node: 'ListNode', tree: 'TreeNode', slots: 'int[]', slot: 'int', bool: 'boolean' },
+    li: (l, i) => `${l}.get(${i})`,
+    size: (l, grows) => (grows ? `${l}.size()` : `${l}.length`), some: x => `${x} != null`, none: 'null',
+    full: l => `!${l}.isEmpty()`, bare: l => `${l}.isEmpty()`, last: l => `${l}.get(${l}.size() - 1)`, pair: (a, b) => `new int[]{${a}, ${b}}`,
+    list: (n, of, stack) => { const t = { int: 'Integer', pair: 'int[]', tree: 'TreeNode' }[of]; return stack ? `Deque<${t}> ${n} = new ArrayDeque<>();` : `List<${t}> ${n} = new ArrayList<>();`; },
+    zeros: (n, size, bool) => `${bool ? 'boolean' : 'int'}[] ${n} = new ${bool ? 'boolean' : 'int'}[${size}];`,
+    nil: (n, T) => `${T} ${n} = null;`, pop: 'stack.pop()',
+    add: (l, e) => `${l}.add(${e});`, drop: (l, i) => `${l}.remove(${i});`,
+    sortNums: l => `Collections.sort(${l});`, sortPairs: l => `${l}.sort((a, b) -> a[0] - b[0]);`,
+    each: (v, l) => `for (int ${v} : ${l}) {`,
+  },
+  cpp: {
+    ...common, ...plain,
+    types: { count: 'int', pairs: 'vector<vector<int>>&', rpairs: 'vector<vector<int>>', links: 'vector<vector<int>>&', node: 'ListNode*', tree: 'TreeNode*', slots: 'vector<int>&', slot: 'int', bool: 'bool' },
+    field: (o, f) => `${o}->${f}`, dot: (o, f) => `${o}->${f}`,
+    size: l => `${l}.size()`, some: x => x, none: 'nullptr', full: l => `!${l}.empty()`, bare: l => `${l}.empty()`, last: l => `${l}.back()`, pair: (a, b) => `{${a}, ${b}}`,
+    list: (n, of) => `vector<${{ int: 'int', pair: 'vector<int>', tree: 'TreeNode*' }[of]}> ${n};`,
+    zeros: (n, size, bool) => `vector<${bool ? 'bool' : 'int'}> ${n}(${size});`,
+    nil: (n, T) => `${T} ${n} = nullptr;`, pop: null,
+    add: (l, e) => `${l}.push_back(${e});`, drop: (l, i) => `${l}.erase(${l}.begin() + ${i});`,
+    sortNums: l => `sort(${l}.begin(), ${l}.end());`, sortPairs: l => `sort(${l}.begin(), ${l}.end());`,
+    each: (v, l) => `for (int ${v} : ${l}) {`,
+  },
+  csharp: {
+    ...common, max: (a, b) => `Math.Max(${a}, ${b})`, min: (a, b) => `Math.Min(${a}, ${b})`,
+    types: { count: 'int', pairs: 'List<int[]>', rpairs: 'List<int[]>', links: 'int[][]', node: 'ListNode?', tree: 'TreeNode?', slots: 'int[]', slot: 'int', bool: 'bool' },
+    size: (l, grows) => (grows ? `${l}.Count` : `${l}.Length`), some: x => `${x} != null`, none: 'null',
+    full: l => `${l}.Count > 0`, bare: l => `${l}.Count == 0`, last: l => `${l}[^1]`, pair: (a, b) => `new[] { ${a}, ${b} }`,
+    list: (n, of, stack) => `var ${n} = new ${stack ? 'Stack' : 'List'}<${{ int: 'int', pair: 'int[]', tree: 'TreeNode' }[of]}>();`,
+    zeros: (n, size, bool) => `${bool ? 'bool' : 'int'}[] ${n} = new ${bool ? 'bool' : 'int'}[${size}];`,
+    nil: (n, T) => `${T} ${n} = null;`, pop: 'stack.Pop()',
+    add: (l, e) => `${l}.Add(${e});`, drop: (l, i) => `${l}.RemoveAt(${i});`,
+    sortNums: l => `${l}.Sort();`, sortPairs: l => `${l}.Sort((a, b) => a[0] - b[0]);`,
+    each: (v, l) => `foreach (int ${v} in ${l}) {`,
+  },
+  go: {
+    ...common, ...plain,
+    types: { count: 'int', pairs: '[][]int', rpairs: '[][]int', links: '[][]int', node: '*ListNode', tree: '*TreeNode', slots: '[]int', slot: 'int' },
+    size: l => `len(${l})`, some: x => `${x} != nil`, none: 'nil', full: l => `len(${l}) > 0`, bare: l => `len(${l}) == 0`, last: l => `${l}[len(${l})-1]`, pair: (a, b) => `[]int{${a}, ${b}}`,
+    list: (n, of) => `${n} := ${{ int: '[]int', pair: '[][]int', tree: '[]*TreeNode' }[of]}{}`,
+    zeros: (n, size, bool) => `${n} := make([]${bool ? 'bool' : 'int'}, ${size})`,
+    nil: (n, T) => `var ${n} ${T}`, pop: null,
+    add: (l, e) => `${l} = append(${l}, ${e})`, drop: (l, i) => `${l} = append(${l}[:${i}], ${l}[${i}+1:]...)`,
+    sortNums: l => `sort.Ints(${l})`, sortPairs: l => `sort.Slice(${l}, func(a, b int) bool { return ${l}[a][0] < ${l}[b][0] })`,
+    each: (v, l) => `for _, ${v} := range ${l} {`,
+  },
+  rust: {
+    ...common, max: (a, b) => `${wrap(a)}.max(${b})`, min: (a, b) => `${wrap(a)}.min(${b})`,
+    types: { count: 'usize', pairs: '&mut Vec<Vec<i32>>', rpairs: 'Vec<Vec<i32>>', links: '&[Vec<usize>]', node: 'Option<Box<ListNode>>', tree: 'Option<&TreeNode>', slots: '&[usize]', slot: 'usize', view: '&[i32]' },
+    size: l => `${l}.len()`, some: x => `${x}.is_some()`, none: 'None', full: l => `!${l}.is_empty()`, bare: l => `${l}.is_empty()`, last: l => `${l}[${l}.len() - 1]`, pair: (a, b) => `vec![${a}, ${b}]`,
+    list: (n, of) => `let mut ${n}: Vec<${{ int: 'i32', pair: 'Vec<i32>', tree: '&TreeNode' }[of]}> = Vec::new();`,
+    zeros: (n, size, bool) => `let mut ${n} = vec![${bool ? 'false' : '0'}; ${size}];`,
+    nil: (n, T) => `let mut ${n}: ${T} = None;`, pop: 'stack.pop().unwrap()',
+    add: (l, e) => `${l}.push(${e});`, drop: (l, i) => `${l}.remove(${i});`,
+    sortNums: l => `${l}.sort();`, sortPairs: l => `${l}.sort();`,
+    each: (v, l) => `for &${v} in ${l.includes('[') ? '&' : ''}${l} {`,
+  },
+  kotlin: {
+    ...common, max: (a, b) => `maxOf(${a}, ${b})`, min: (a, b) => `minOf(${a}, ${b})`,
+    types: { count: 'Int', pairs: 'MutableList<IntArray>', rpairs: 'List<IntArray>', links: 'Array<IntArray>', node: 'ListNode?', tree: 'TreeNode?', slots: 'IntArray', slot: 'Int' },
+    size: l => `${l}.size`, some: x => `${x} != null`, none: 'null', full: l => `${l}.isNotEmpty()`, bare: l => `${l}.isEmpty()`, last: l => `${l}.last()`, pair: (a, b) => `intArrayOf(${a}, ${b})`,
+    list: (n, of, stack) => `val ${n} = ${stack ? 'ArrayDeque' : 'mutableListOf'}<${{ int: 'Int', pair: 'IntArray', tree: 'TreeNode' }[of]}>()`,
+    zeros: (n, size, bool) => `val ${n} = ${bool ? 'BooleanArray' : 'IntArray'}(${size})`,
+    nil: (n, T) => `var ${n}: ${T} = null`, pop: 'stack.removeLast()',
+    add: (l, e) => `${l}.add(${e})`, drop: (l, i) => `${l}.removeAt(${i})`,
+    sortNums: l => `${l}.sort()`, sortPairs: l => `${l}.sortBy { it[0] }`,
+    each: (v, l) => `for (${v} in ${l}) {`,
+  },
+  swift: {
+    ...common, ...plain, field: (o, f) => `${o}!.${f}`,
+    types: { count: 'Int', pairs: 'inout [[Int]]', rpairs: '[[Int]]', links: '[[Int]]', node: 'ListNode?', tree: 'TreeNode?', slots: '[Int]', slot: 'Int' },
+    size: l => `${l}.count`, some: x => `${x} != nil`, none: 'nil', full: l => `!${l}.isEmpty`, bare: l => `${l}.isEmpty`, last: l => `${l}[${l}.count - 1]`, pair: (a, b) => `[${a}, ${b}]`,
+    list: (n, of) => `var ${n} = [${{ int: 'Int', pair: '[Int]', tree: 'TreeNode' }[of]}]()`,
+    zeros: (n, size, bool) => `var ${n} = [${bool ? 'Bool' : 'Int'}](repeating: ${bool ? 'false' : '0'}, count: ${size})`,
+    nil: (n, T) => `var ${n}: ${T} = nil`, pop: 'stack.removeLast()',
+    add: (l, e) => `${l}.append(${e})`, drop: (l, i) => `${l}.remove(at: ${i})`,
+    sortNums: l => `${l}.sort()`, sortPairs: l => `${l}.sort { $0[0] < $1[0] }`,
+    each: (v, l) => `for ${v} in ${l} {`,
+  },
+};

@@ -6,8 +6,9 @@
 // "else if" / "if" after a return.
 
 // The variables a player may rename. Parameters are given, so those are fixed.
-const LOCALS = ['left', 'right', 'total', 'partner', 'seen', 'current', 'pick', 'pivot', 'split', 'answer', 'stack', 'temp', 'found', 'i', 'j'];
-const WORDS = new Set('if elif else for while in of return break let const var val mut int new and or not func def fn range len true false nil null None True False'.split(' '));
+const LOCALS = ['left', 'right', 'total', 'partner', 'seen', 'current', 'pick', 'pivot', 'split', 'answer', 'stack', 'temp', 'found', 'i', 'j',
+  'best', 'cheapest', 'middle', 'biggest', 'goal', 'start', 'end', 'longest', 'last', 'older', 'previous', 'following', 'visited', 'groups', 'neighbor', 'count', 'fewest', 'coin', 'node'];
+const WORDS = new Set('if elif else for foreach while in of return break let const var val mut int new and or not func def fn range len true false nil null None True False bool boolean nullptr'.split(' '));
 
 const NO_SEMI = ['python', 'javascript', 'typescript', 'go', 'kotlin', 'swift'];   // ; at the end is optional
 const BARE = ['python', 'go', 'rust', 'swift'];                                     // no ( ) needed around a condition
@@ -86,7 +87,7 @@ function readBraces(text, L) {
   }
   function statement() {
     const first = peek();
-    if (first === 'if' || first === 'while' || first === 'for') {
+    if (first === 'if' || first === 'while' || first === 'for' || first === 'foreach') {
       let { t, at } = head();
       emit([...t, '{'], at);
       let end = block();
@@ -171,7 +172,7 @@ function tidy(t, L) {
   return t;
 }
 
-const DECL = /^((let|const|var|val|int|mut|auto) )*\w+ (= |:= |: )|^(Map|Deque|Stack|vector|unordered_map) </;
+const DECL = /^((let|const|var|val|int|bool|boolean|ListNode|TreeNode|mut|auto) )*\w+ (= |:= |: )|^(Map|Deque|Stack|List|vector|unordered_map) </;
 
 // Neighbouring "x = ..." lines may come in any order, unless one uses what another makes.
 function order(steps) {
@@ -224,7 +225,7 @@ const isName = w => /^[A-Za-z_$][\w$]*$/.test(w) && w !== '_' && !WORDS.has(w);
 function created(steps) {
   const out = new Set();
   for (const { t } of steps) {
-    const loop = t[0] === 'for' ? t.findIndex(w => ['in', 'of', ':=', ':'].includes(w)) : -1;
+    const loop = ['for', 'foreach'].includes(t[0]) ? t.findIndex(w => ['in', 'of', ':=', ':'].includes(w)) : -1;
     t.forEach((w, i) => {
       if (!isName(w) || t[i - 1] === '.') return;
       const next = t[i + 1], before = t[i - 1] ?? '';
@@ -274,7 +275,9 @@ export function check(typed, lines, L, given) {
   // Work out which of the player's own names stands for which variable. Any name will do,
   // also one the game uses for something else.
   const wanted = new Set(want.flatMap(s => s.t));
-  const made = created(mine), targets = LOCALS.filter(w => wanted.has(w) && !given.params.includes(w));
+  const made = created(mine), makes = created(want);
+  // In Swift, count: is also a label of the array.
+  const targets = LOCALS.filter(w => wanted.has(w) && !given.params.includes(w) && (w !== 'count' || makes.has(w)));
   const own = new Set();
   for (const { t } of mine) t.forEach((w, i) => {
     if (isName(w) && t[i - 1] !== '.' && !given.params.includes(w) && (made.has(w) || (!wanted.has(w) && t[i + 1] !== '('))) own.add(w);

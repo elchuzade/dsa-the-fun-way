@@ -11,11 +11,33 @@ const show = v => {
 // Both return call(args, count) -> { out, numbers, reads, shown }: what came back, the list
 // afterwards, and how often a number was looked at (only when count is true).
 
-function javascript(code, name, params) {
-  const fn = new Function(`"use strict";\nfunction ${name}(${params.join(', ')}) {\n${code}\n}\nreturn ${name};`)();
+// Linked lists and trees are written as plain lists: a tree level by level, null where nothing is.
+class ListNode { constructor(value = 0, next = null) { this.value = value; this.next = next; } }
+class TreeNode { constructor(value = 0, left = null, right = null) { this.value = value; this.left = left; this.right = right; } }
+const LINKED = ['node', 'tree'];
+// look: called whenever the code looks into a block
+function link(list, kind, look) {
+  const all = list.map(v => (v === null || v === undefined ? null : kind === 'node' ? new ListNode(v) : new TreeNode(v)));
+  const made = look ? all.map(n => n && new Proxy(n, { get: (t, k) => { look(); return t[k]; } })) : all;
+  if (kind === 'node') all.forEach((n, i) => { n.next = made[i + 1] ?? null; });
+  else { let at = 1; for (const n of all) if (n) { n.left = made[at++] ?? null; n.right = made[at++] ?? null; } }
+  return made[0] ?? null;
+}
+function unlink(head) {
+  const out = [];
+  for (let n = head; n; n = n.next) { if (out.length > 500) throw new Error('the arrows go round in a circle'); out.push(n.value); }
+  return out;
+}
+
+function javascript(code, name, params, { types = [], ret } = {}) {
+  const fn = new Function('ListNode', 'TreeNode', `"use strict";\nfunction ${name}(${params.join(', ')}) {\n${code}\n}\nreturn ${name};`)(ListNode, TreeNode);
   return ([list, ...rest], count) => {
     let reads = 0;
-    const numbers = [...list];
+    if (LINKED.includes(types[0])) {
+      const raw = fn(link(list, types[0], count && (() => { reads++; })), ...rest), out = ret === 'node' ? unlink(raw) : raw;
+      return { out, numbers: list, reads, shown: show(out) };
+    }
+    const numbers = structuredClone(list);
     const seen = count ? new Proxy(numbers, { get: (t, k, r) => { if (typeof k === 'string' && /^\d+$/.test(k)) reads++; return Reflect.get(t, k, r); } }) : numbers;
     const out = fn(seen, ...rest);
     return { out, numbers, reads, shown: show(out) };
@@ -112,6 +134,41 @@ class _Row:
         if k in ('index', 'count', 'copy', 'sort'): self.n += len(self.a)
         return getattr(self.a, k)
 
+# Linked lists and trees. _Node is the same, but counts how often a block is looked at.
+_looks = [0]
+class ListNode:
+    def __init__(self, value=0, next=None): self.value, self.next = value, next
+class TreeNode:
+    def __init__(self, value=0, left=None, right=None): self.value, self.left, self.right = value, left, right
+class _Node:
+    def __init__(self, v): self.d = {'value': v, 'next': None, 'left': None, 'right': None}
+    def __getattr__(self, k):
+        if k == 'd' or k not in self.d: raise AttributeError(k)
+        _looks[0] += 1
+        return self.d[k]
+    def __setattr__(self, k, v):
+        if k == 'd': object.__setattr__(self, k, v)
+        else: self.d[k] = v
+def _link(items, kind, count):
+    make = _Node if count else ListNode if kind == 'node' else TreeNode
+    nodes = [None if v is None else make(v) for v in items]
+    at = 1
+    for i, n in enumerate(nodes):
+        if n is None: continue
+        if kind == 'node': n.next = nodes[i + 1] if i + 1 < len(nodes) else None
+        else:
+            n.left = nodes[at] if at < len(nodes) else None
+            n.right = nodes[at + 1] if at + 1 < len(nodes) else None
+            at += 2
+    return nodes[0] if nodes else None
+def _unlink(head):
+    out = []
+    while head:
+        if len(out) > 500: raise ValueError('the arrows go round in a circle')
+        out.append(head.value)
+        head = head.next
+    return out
+
 def _say(e):
     text = str(e)
     if 'pystack' in text or 'recursion' in text: return 'RecursionError: the function calls itself too many times'
@@ -126,23 +183,27 @@ def _line(e):
 _g = {}
 def _start(code, name):
     global _g, _f
-    _g = {'__name__': 'solution', 'random': _random}
+    _g = {'__name__': 'solution', 'random': _random, 'ListNode': ListNode, 'TreeNode': TreeNode}
     try:
         exec(code, _g)
         _f = _g[name]
         return ''
     except Exception as e:
         return json.dumps([_say(e), _line(e)])
-def _call(args, count):
+def _call(args, count, kind, ret):
     args = json.loads(args)
     numbers = args[0]
-    row = _Row(numbers) if count else numbers
+    linked = kind in ('node', 'tree')
+    row = _link(numbers, kind, count) if linked else _Row(numbers) if count else numbers
+    _looks[0] = 0
     try:
         out = _f(row, *args[1:])
-        if out is row: out = numbers
+        if count: return json.dumps({'text': '', 'numbers': '[]', 'reads': _looks[0] if linked else row.n, 'shown': ''})
+        if ret == 'node': out = _unlink(out)
         if isinstance(out, (tuple, deque)): out = list(out)
         plain = out is None or isinstance(out, (int, float, str, list))
-        return json.dumps({'text': json.dumps(out) if plain else '', 'numbers': json.dumps(numbers), 'reads': row.n if count else 0, 'shown': repr(out)})
+        if isinstance(out, list): out = [list(x) if isinstance(x, tuple) else x for x in out]
+        return json.dumps({'text': json.dumps(out) if plain else '', 'numbers': json.dumps(numbers), 'reads': 0, 'shown': repr(out)})
     except Exception as e:
         return json.dumps({'error': _say(e), 'line': _line(e)})
 `;
@@ -159,13 +220,13 @@ async function python() {
   mp.runPython(PYTHON);
   const py = name => mp.globals.get(name);
   const fail = (text, line) => Object.assign(new Error(text), { text, line: line > 1 ? line - 2 : null });
-  return (code, name, params) => {
+  return (code, name, params, { types = [], ret } = {}) => {
     // The typed body starts on line 2. Lines inside it keep their number.
     const body = code.split('\n').map(l => (l.trim() ? '    ' + l.replace(/\t/g, '    ') : '')).join('\n');
     const wrong = py('_start')(`def ${name}(${params.join(', ')}):\n${body}\n`, name);
     if (wrong) throw fail(...JSON.parse(wrong));
     return (args, count) => {
-      const r = JSON.parse(py('_call')(JSON.stringify(args), !!count));
+      const r = JSON.parse(py('_call')(JSON.stringify(args), !!count, types[0] ?? '', ret ?? ''));
       if (r.error) throw fail(r.error, r.line);
       let out = r.shown;
       try { out = JSON.parse(r.text); } catch { /* inf, a dict, ... */ }
@@ -175,7 +236,7 @@ async function python() {
 }
 
 self.onmessage = async ({ data }) => {
-  const { code, model, modelName, name, params, shape, strict, inputs, big, trap, lang, quick } = data;
+  const { code, model, modelName, name, params, shape, strict, inputs, big, trap, lang, quick, types, ret } = data;
   let build = javascript;
   if (lang === 'python') {
     try { build = await python(); } catch (e) { postMessage({ type: 'end', broken: String(e) }); return; }
@@ -183,12 +244,13 @@ self.onmessage = async ({ data }) => {
   postMessage({ type: 'ready' });
   const fault = e => ({ error: e.text ?? String(e), line: e.line ?? null });
   const sorts = shape === 'range' || shape === 'sort';
-  const right = javascript(model, modelName, params);
+  const right = javascript(model, modelName, params, { types, ret });
   let fn;
-  try { fn = build(code, name, params); } catch (e) { postMessage({ type: 'end', ...fault(e), syntax: true }); return; }
+  try { fn = build(code, name, params, { types, ret }); } catch (e) { postMessage({ type: 'end', ...fault(e), syntax: true }); return; }
 
   const plain = v => {
-    if (sorts || shape === 'each') return show(v);
+    if (ret === 'rpairs' && Array.isArray(v)) return show([...v].sort((a, b) => a[0] - b[0]));      // in any order
+    if (sorts || shape === 'each' || shape === 'own') return show(v ?? null);
     const list = Array.isArray(v) ? v : null;
     if (strict ? list && (!list.length || show(list) === '[-1, -1]') : v === undefined || v === null || (list && (!list.length || show(list) === '[-1, -1]'))) return NONE;
     return list && list.length === 2 ? show([...list].sort((a, b) => a - b)) : show(v);       // either order is fine

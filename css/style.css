@@ -103,7 +103,8 @@ button { font: inherit; color: inherit; }
 #result .compare li { display: flex; justify-content: space-between; padding: 5px 0; border-top: 1px solid #2f376a; color: var(--dim); }
 #result .compare li.here { color: var(--ink); }
 #result .compare li b { font-weight: 600; }
-#result .compare li i { flex: 1; margin-left: 10px; font-style: normal; font-size: 11px; color: var(--amber); opacity: .85; }
+#result .compare li span { white-space: nowrap; }
+#result .compare li i { flex: 1; margin: 0 10px; font-style: normal; font-size: 11px; color: var(--amber); opacity: .85; }
 #result .compare li { align-items: baseline; }
 #home footer { margin-top: auto; display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
 #pick footer { margin-top: auto; }
@@ -127,8 +128,8 @@ button { font: inherit; color: inherit; }
   display: flex; justify-content: center; gap: 10px; padding: 4px 12px 0;
   font: 12px var(--mono); color: var(--dim);
 }
-#bigo span { padding: 3px 12px; border-radius: 10px; background: #0e1124; border: 1px solid #262d58; }
-#bigo b { margin-left: 4px; font-size: 14px; color: var(--amber); }
+#bigo span { padding: 3px 10px; white-space: nowrap; border-radius: 10px; background: #0e1124; border: 1px solid #262d58; }
+#bigo b { margin-left: 4px; font-size: clamp(12px, 3.4vw, 14px); color: var(--amber); }
 /* tall enough for the room's finished code, so the whole answer is visible */
 #proj-wrap {
   box-sizing: content-box; padding-top: env(safe-area-inset-top);

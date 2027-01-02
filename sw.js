@@ -1,7 +1,7 @@
 // Offline support. Everything the game needs is cached on the first visit.
 // Bump VERSION whenever a file in FILES changes.
 
-const VERSION = 'code-rooms-v32';
+const VERSION = 'code-rooms-v33';
 const FILES = [
   './',
   'index.html',
@@ -32,6 +32,19 @@ const FILES = [
   'js/rooms/cubes/view.js',
   'js/rooms/plates/logic.js',
   'js/rooms/plates/view.js',
+  'js/engine/codegen-data.js',
+  'js/rooms/shared/tape.js',
+  'js/rooms/shared/scene.js',
+  'js/rooms/stock/logic.js',
+  'js/rooms/search/logic.js',
+  'js/rooms/chain/logic.js',
+  'js/rooms/window/logic.js',
+  'js/rooms/intervals/logic.js',
+  'js/rooms/kth/logic.js',
+  'js/rooms/fishing/logic.js',
+  'js/rooms/nests/logic.js',
+  'js/rooms/islands/logic.js',
+  'js/rooms/coins/logic.js',
   'js/engine3d/stage.js',
   'js/engine3d/actors.js',
   'js/engine3d/row.js',

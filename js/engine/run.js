@@ -78,7 +78,8 @@ export function rowsOf({ cases, random }, count = 40) {
 
 // ---- the worker ----------------------------------------------------------
 
-// job: { lang, code, model, modelName, name, params, shape, strict, inputs, big, quick }
+// job: { lang, code, model, modelName, name, params, types, ret, shape, strict, inputs, big, quick }
+// types, ret: what the parameters and the answer are; 'node' and 'tree' are given as plain lists
 // trap: optional { what, way, row }, a second long row, and the way that is quick on it
 // -> { ok: true, passed, reads, usual, what } | { i, passed, got, want } | { i, passed, error, line, syntax? }
 //    | { i, passed, endless: true } | null when it could not be run at all
@@ -108,8 +109,8 @@ const EXTRA = {
 };
 
 // What an interviewer would stop you for even though the answers are right.
-function objection(code, r, { shape, space, lang }) {
-  if ((shape === 'range' || shape === 'sort') && SORT.test(code)) return 'sort';
+function objection(code, r, { shape, space, lang, noSort }) {
+  if ((noSort || shape === 'range' || shape === 'sort') && SORT.test(code)) return 'sort';
   if (!r.ok) return null;
   if (r.reads > r.usual * 4) return 'slow';
   if (space === 'O(1)' && (EXTRA[lang] ?? EXTRA.js).test(code)) return 'memory';

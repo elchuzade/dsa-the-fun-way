@@ -12,6 +12,16 @@ tests with edge cases; the other languages are compared with the game's solution
 - [Room 2, the jumbled corridor](https://elchuzade.com/dsa-the-fun-way/two-sum-unsorted-array): brute force and a hash map
 - [Room 3, the cube shelf](https://elchuzade.com/dsa-the-fun-way/sort-an-array): bubble sort and quicksort
 - [Room 4, the plate stack](https://elchuzade.com/dsa-the-fun-way/next-bigger-number): brute force and a stack (next bigger number)
+- [Room 5, the fish market](https://elchuzade.com/dsa-the-fun-way/best-time-to-buy-and-sell): brute force and one pass (buy and sell)
+- [Room 6, the frozen library](https://elchuzade.com/dsa-the-fun-way/binary-search): brute force and binary search
+- [Room 7, the penguin chain](https://elchuzade.com/dsa-the-fun-way/reverse-linked-list): brute force and turning the arrows (reverse a linked list)
+- [Room 8, the sliding sledge](https://elchuzade.com/dsa-the-fun-way/longest-stretch-without-repeats): brute force and a sliding window
+- [Room 9, the overlapping floes](https://elchuzade.com/dsa-the-fun-way/merge-intervals): brute force and sort and sweep (merge intervals)
+- [Room 10, the podium](https://elchuzade.com/dsa-the-fun-way/kth-largest-number): brute force and quickselect (k-th largest)
+- [Room 11, the fishing holes](https://elchuzade.com/dsa-the-fun-way/house-robber): brute force and dynamic programming (house robber)
+- [Room 12, the nesting tree](https://elchuzade.com/dsa-the-fun-way/kth-smallest-in-search-tree): brute force and an in-order walk (search tree)
+- [Room 13, the floating islands](https://elchuzade.com/dsa-the-fun-way/connected-groups): brute force and depth-first search (graph)
+- [Room 14, the vending machine](https://elchuzade.com/dsa-the-fun-way/coin-change): brute force and a table (coin change)
 
 ## Run it locally
 

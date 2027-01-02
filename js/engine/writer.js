@@ -118,14 +118,15 @@ export function createWriter(root, { sfx }) {
     const { runs } = job;
     if (objection) return {
       sort: 'It uses the built-in sort. The question rules that out.',
-      slow: `The answers are right, but it is slow: in ${r.what ?? 'a row'} of ${runs.big[0].length} blocks it looks at a number ${Number.isFinite(r.reads) ? r.reads.toLocaleString('en') : 'far too many'} times. ${r.what ? runs.trap.way : `The ${runs.usual} way`} needs ${r.usual.toLocaleString('en')}.`,
+      slow: `The answers are right, but it is slow: ${r.what ? `in ${r.what} of ${runs.big[0].length} blocks` : runs.long ? `with ${runs.long}` : `in a row of ${runs.big[0].length} blocks`} it looks at a number ${Number.isFinite(r.reads) ? r.reads.toLocaleString('en') : 'far too many'} times. ${r.what ? runs.trap.way : `The ${runs.usual} way`} needs ${r.usual.toLocaleString('en')}.`,
       memory: `The answers are right, but it keeps an extra list. The ${runs.usual} way needs no extra memory.`,
     }[objection];
     const fault = `${/^(Key|Assertion)Error|^\w+$/.test(r.error ?? '') ? r.error : r.error?.replace(/^\w+: /, '').replace(/^Maximum call stack.*/, 'the function calls itself too many times')}${r.line === null || r.line === undefined ? '' : ` (line ${r.line + 1})`}`;
     if (r.syntax) return `It cannot start: ${fault}.`;
-    const args = r.i < 0 ? 'a long row' : runs.inputs[r.i].map((v, k) => `${runs.params[k]} = ${JSON.stringify(v).replace(/,/g, ', ')}`).join(', ');
+    const args = r.i < 0 ? runs.long ?? 'a long row' : runs.inputs[r.i].map((v, k) => `${runs.params[k]} = ${JSON.stringify(v).replace(/,/g, ', ')}`).join(', ');
     const why = runs.why[r.i], score = `${r.passed} of ${runs.inputs.length} tests pass.${r.i > 0 && why ? ` Missed edge case: ${why}.` : ''}`;
     const tell = what => (r.i < 0 ? [`With ${args} ${what}`] : [score, `With ${args} ${what}`]);
+    if (r.endless && r.i < 0) return [`The answers are right, but it is far too slow: with ${runs.long ?? `${runs.big[0].length} blocks`} it does not finish.`];
     if (r.endless) return r.i > 0 ? tell('it never stops.') : [`With ${args} it never stops.`];
     if (r.error) return tell(`it stops with an error: ${fault}.`);
     const sorts = runs.shape === 'range';

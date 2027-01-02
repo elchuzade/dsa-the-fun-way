@@ -34,7 +34,7 @@ export const wordsFor = (room, mode) => ({ ...WORDS, ...room.words?.(mode.id) })
 const place = x => (x === 0 ? 'the first block' : 'the second block');
 
 function walk(x, L, words, add) {
-  if (typeof x === 'number') return;
+  if (typeof x === 'number' || typeof x === 'boolean') return;
   if (typeof x === 'string') {
     if (x !== 'num') add(x, words[x], x);
     else if (L.num === 'current') add('current', words.current, 'current');
@@ -57,6 +57,27 @@ function walk(x, L, words, add) {
       return;
     case 'filled': add(code, 'Is anything on the stack?'); return;
     case 'top': add(code, 'The position on top of the stack.'); return;
+    case 'in': case 'li':
+      add(code, `${typeof a === 'string' ? `What ${a} has at` : 'The number at'} position ${expr(b, L)}${Array.isArray(a) ? ' of it' : ''}.`);
+      walk(a, L, words, quiet); walk(b, L, words, quiet);
+      return;
+    case 'size': add(code, `How many ${a} there are.`); walk(a, L, words, quiet); return;
+    case '.': case 'dot':
+      add(code, { value: 'The number on that block.', next: 'The block its arrow points to.', left: 'The block below it on the left.', right: 'The block below it on the right.' }[b]);
+      walk(a, L, words, quiet);
+      return;
+    case 'self':
+      add(`${L.fnName(a)}(${x.slice(2).map(e => expr(e, L)).join(', ')})`, 'This same function, asked a smaller question.');
+      x.slice(2).forEach(e => walk(e, L, words, quiet));
+      return;
+    case 'full': add(code, 'Is anything in it?'); walk(a, L, words, quiet); return;
+    case 'bare': add(code, 'Is it still empty?'); walk(a, L, words, quiet); return;
+    case 'some': if (code !== expr(a, L)) add(code, 'Is there a block?'); walk(a, L, words, add); return;
+    case 'not': case 'yes': case 'no': case 'none': if (a) walk(a, L, words, add); return;
+    case 'last': add(code, 'The last one in it.'); walk(a, L, words, quiet); return;
+    case 'max': case 'min': add(code, `The ${op === 'max' ? 'bigger' : 'smaller'} of the two.`); walk(a, L, words, add); walk(b, L, words, add); return;
+    case 'mid': add(code, 'Halfway between them, rounded down.'); walk(a, L, words, add); walk(b, L, words, add); return;
+    case 'or': walk(a, L, words, add); walk(b, L, words, add); return;
     case 'and': walk(a, L, words, add); add(L.and, 'Both sides must be true.'); walk(b, L, words, add); return;
     case '-':
       if (a[0] === 'len' && b === 1) add(code, 'The last position, because positions start at 0.');
@@ -78,6 +99,7 @@ function counting(head, n, L, add) {
   }
   const rest = head.match(/ (?:in|of|:=) (.*)$/)?.[1].replace(L.id === 'kotlin' ? /\) \{$/ : L.paren === false || L.id === 'python' ? /( \{|:)$/ : /\) \{$/, '');
   if (!rest) return;
+  if (n.op === 'each') return;
   if (n.op === 'enum') add(rest, 'Gives each position and its number.');
   else add(rest, `Counts from ${expr(n.from, L)} up to, but not including, ${n.to === undefined ? L.len : expr(n.to, L)}.`);
 }
@@ -117,6 +139,15 @@ function partsOf(line, L, words) {
       });
       break;
     case 'retres': word('answer'); break;
+    case 'put': go(n.to); go(n.e); break;
+    case 'back': go(n.e); break;
+    case 'list': case 'zeros': word(n.name); if (n.size) go(n.size); break;
+    case 'nil': word(n.name); break;
+    case 'add': go(n.list); go(n.e); break;
+    case 'drop': go(n.list); go(n.i); break;
+    case 'sortnums': case 'sortpairs': word(n.list); break;
+    case 'pop': go(n.to); word('stack'); break;
+    case 'each': word(n.v); go(n.list); break;
     case 'while':
       if (L.id === 'go') add('for', 'Go writes while loops with "for".');
       go(n.cond);
@@ -125,14 +156,15 @@ function partsOf(line, L, words) {
     case 'enum': counting(line.t.trim(), n, L, add); word('i'); go('num'); break;
     default: if (n.cond) go(n.cond);        // a branch of an if
   }
-  return out;
+  // A line that is written differently in this language may not have every part.
+  return n.as?.[L.id] ? out.filter(p => line.t.includes(p.code)) : out;
 }
 
 // line: one entry from render(). texts: the room's explain(state).
 // -> { text, parts: [{ code, text, name?, quiet? }] }   quiet: only shown when tapped
 export function explainLine(line, L, texts, words) {
   if (line.k === 'frame.ret') {
-    return { text: `Only runs if no pair is found. ${L.name} requires it.`, parts: [] };
+    return { text: `Only runs if nothing is found. ${L.name} requires it.`, parts: [] };
   }
   if (line.end) return { text: `End of the ${line.end === 'loop' ? 'loop' : '"if"'}.`, parts: [] };
   let text = texts[line.k.split('~')[0]] ?? '';
